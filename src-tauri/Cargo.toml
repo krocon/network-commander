@@ -1,0 +1,46 @@
+[package]
+name = "network-commander"
+version = "0.1.0"
+description = "Professional network analysis suite: TShark, Nmap, Zabbix and iPerf3 in one window"
+authors = ["Marc Kronberg"]
+license = "MIT"
+edition = "2021"
+rust-version = "1.89"
+
+[lib]
+name = "network_commander_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+log = "0.4"
+# SQLite for scans, profiles, measurements, settings and events (prompt 000, section 14).
+rusqlite = { version = "0.41", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = [] }
+# Native "choose executable" dialog, used from Rust only: the webview gets no dialog or fs rights.
+tauri-plugin-dialog = "2"
+tauri-plugin-log = "2"
+tauri-plugin-window-state = "2"
+thiserror = "2"
+# The process manager: child processes, their pipes, stopping and time limits.
+tokio = { version = "1", features = ["rt-multi-thread", "process", "io-util", "sync", "time", "macros"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+
+[profile.release]
+lto = "thin"
+codegen-units = 4
+strip = true

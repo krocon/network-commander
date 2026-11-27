@@ -1,0 +1,33 @@
+{
+  "id": "rainglow-bold",
+  "name": "Bold (Rainglow)",
+  "dark": true,
+  "tokens": {
+    "--bg-app": "#2a2626",
+    "--bg-panel": "#373232",
+    "--bg-raised": "#3f3939",
+    "--bg-hover": "#322d2d",
+    "--border": "#3f3939",
+    "--text": "#ffffff",
+    "--text-dim": "#b0abab",
+    "--accent": "#72acaf",
+    "--accent-text": "#1f1c1c",
+    "--danger": "#e298a6",
+    "--ok": "#f7a21b",
+    "--row-selected": "#3f3939",
+    "--splitter-bg": "#3f3939",
+    "--splitter-grip": "#b0abab",
+    "--splitter-hover-bg": "#565151",
+    "--chart-1": "#3d8e91",
+    "--chart-2": "#f7a21b",
+    "--chart-3": "#f0624b",
+    "--chart-4": "#b4b7ad",
+    "--chart-5": "#3d8e91",
+    "--chart-6": "#f7a21b",
+    "--chart-7": "#f0624b",
+    "--chart-8": "#837b7b",
+    "--chart-grid": "#3f3939",
+    "--warn": "#f7a21b",
+    "--info": "#50999c"
+  }
+}

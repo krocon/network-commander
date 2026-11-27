@@ -1,0 +1,33 @@
+{
+  "id": "true-black",
+  "name": "True Black",
+  "dark": true,
+  "tokens": {
+    "--bg-app": "#000000",
+    "--bg-panel": "#000000",
+    "--bg-raised": "#1c1c1c",
+    "--bg-hover": "#1c1c1c",
+    "--border": "#353535",
+    "--text": "#dfdfe0",
+    "--text-dim": "#a0a0a0",
+    "--accent": "#ffffff",
+    "--accent-text": "#000000",
+    "--danger": "#f87171",
+    "--ok": "#10b981",
+    "--row-selected": "#353535",
+    "--splitter-bg": "#353535",
+    "--splitter-grip": "#a0a0a0",
+    "--splitter-hover-bg": "#49494a",
+    "--chart-1": "#8b5cf6",
+    "--chart-2": "#ffa14f",
+    "--chart-3": "#10b981",
+    "--chart-4": "#f87171",
+    "--chart-5": "#5ac8db",
+    "--chart-6": "#d9c97c",
+    "--chart-7": "#ff7ab2",
+    "--chart-8": "#78c2b3",
+    "--chart-grid": "#353535",
+    "--warn": "#fbbf24",
+    "--info": "#6bdfff"
+  }
+}

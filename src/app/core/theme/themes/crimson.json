@@ -1,0 +1,33 @@
+{
+  "id": "crimson",
+  "name": "Crimson",
+  "dark": true,
+  "tokens": {
+    "--bg-app": "#1c1c21",
+    "--bg-panel": "#17171b",
+    "--bg-raised": "#1e1e23",
+    "--bg-hover": "#303248",
+    "--border": "#2f2a2d",
+    "--text": "#f0e8eb",
+    "--text-dim": "#a59da2",
+    "--accent": "#ec7083",
+    "--accent-text": "#111114",
+    "--danger": "#ffc2cb",
+    "--ok": "#ff9a97",
+    "--row-selected": "#4a4c64",
+    "--splitter-bg": "#2f2a2d",
+    "--splitter-grip": "#a59da2",
+    "--splitter-hover-bg": "#464144",
+    "--chart-1": "#6b9bd1",
+    "--chart-2": "#f5a54a",
+    "--chart-3": "#7cc46f",
+    "--chart-4": "#ef7a7c",
+    "--chart-5": "#8fd0cb",
+    "--chart-6": "#f2d468",
+    "--chart-7": "#c79bbd",
+    "--chart-8": "#b8927c",
+    "--chart-grid": "#2f2a2d",
+    "--warn": "#b78a2b",
+    "--info": "#ddd0ff"
+  }
+}

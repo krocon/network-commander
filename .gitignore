@@ -1,0 +1,30 @@
+# Compiled output
+/dist
+/tmp
+/out-tsc
+
+# Node
+/node_modules
+npm-debug.log
+
+# IDEs and editors
+.idea/
+.vscode/*
+.history/*
+
+# Miscellaneous
+/.angular/cache
+/coverage
+__screenshots__/
+
+# System files
+.DS_Store
+Thumbs.db
+
+# Rust / Tauri
+/src-tauri/target
+/src-tauri/gen
+
+# Tool folders of other assistants
+.agents/
+.gemini/

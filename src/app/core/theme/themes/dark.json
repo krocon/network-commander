@@ -1,0 +1,33 @@
+{
+  "id": "dark",
+  "name": "Dunkel",
+  "dark": true,
+  "tokens": {
+    "--bg-app": "#14171c",
+    "--bg-panel": "#1b1f26",
+    "--bg-raised": "#252a33",
+    "--bg-hover": "#2b313c",
+    "--border": "#2e343f",
+    "--text": "#d7dce3",
+    "--text-dim": "#98a2b0",
+    "--accent": "#5aa2f7",
+    "--accent-text": "#0d1117",
+    "--danger": "#ff6b6b",
+    "--ok": "#4cc38a",
+    "--warn": "#f0a94b",
+    "--info": "#6cc4d8",
+    "--row-selected": "#24395a",
+    "--splitter-bg": "#2a303a",
+    "--splitter-grip": "#8d97a6",
+    "--splitter-hover-bg": "#3a4250",
+    "--chart-1": "#5aa2f7",
+    "--chart-2": "#f0a94b",
+    "--chart-3": "#4cc38a",
+    "--chart-4": "#d98ee0",
+    "--chart-5": "#e5d35a",
+    "--chart-6": "#4fc9c9",
+    "--chart-7": "#f07f7f",
+    "--chart-8": "#a7b3ff",
+    "--chart-grid": "#2e343f"
+  }
+}

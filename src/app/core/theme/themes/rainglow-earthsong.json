@@ -1,0 +1,33 @@
+{
+  "id": "rainglow-earthsong",
+  "name": "Earthsong (Rainglow)",
+  "dark": true,
+  "tokens": {
+    "--bg-app": "#36312c",
+    "--bg-panel": "#443e37",
+    "--bg-raised": "#4c453e",
+    "--bg-hover": "#3e3933",
+    "--border": "#4c453e",
+    "--text": "#ebd1b7",
+    "--text-dim": "#c1bdb9",
+    "--accent": "#95cc5e",
+    "--accent-text": "#2b2723",
+    "--danger": "#e7acb7",
+    "--ok": "#f8bb39",
+    "--row-selected": "#4c453e",
+    "--splitter-bg": "#4c453e",
+    "--splitter-grip": "#c1bdb9",
+    "--splitter-hover-bg": "#5f564d",
+    "--chart-1": "#95cc5e",
+    "--chart-2": "#f8bb39",
+    "--chart-3": "#db784d",
+    "--chart-4": "#60a365",
+    "--chart-5": "#95cc5e",
+    "--chart-6": "#f8bb39",
+    "--chart-7": "#db784d",
+    "--chart-8": "#958d86",
+    "--chart-grid": "#4c453e",
+    "--warn": "#f8bb39",
+    "--info": "#95cc5e"
+  }
+}

@@ -1,0 +1,33 @@
+{
+  "id": "light",
+  "name": "Hell",
+  "dark": false,
+  "tokens": {
+    "--bg-app": "#fbfbfc",
+    "--bg-panel": "#f1f2f4",
+    "--bg-raised": "#ffffff",
+    "--bg-hover": "#e4e6ea",
+    "--border": "#d3d7dd",
+    "--text": "#1f2933",
+    "--text-dim": "#5a6573",
+    "--accent": "#1a66d6",
+    "--accent-text": "#ffffff",
+    "--danger": "#c21d1d",
+    "--ok": "#0f7a4a",
+    "--warn": "#8a5300",
+    "--info": "#0b6e8c",
+    "--row-selected": "#d4e4fb",
+    "--splitter-bg": "#dce0e6",
+    "--splitter-grip": "#5f6b7a",
+    "--splitter-hover-bg": "#c8ced7",
+    "--chart-1": "#1a66d6",
+    "--chart-2": "#b35f00",
+    "--chart-3": "#0f7a4a",
+    "--chart-4": "#9a3fa6",
+    "--chart-5": "#7d6a00",
+    "--chart-6": "#00727a",
+    "--chart-7": "#c0392b",
+    "--chart-8": "#4f5bd5",
+    "--chart-grid": "#d3d7dd"
+  }
+}

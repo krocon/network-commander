@@ -1,0 +1,33 @@
+{
+  "id": "matrix",
+  "name": "Matrix",
+  "dark": true,
+  "tokens": {
+    "--bg-app": "#0c0c0c",
+    "--bg-panel": "#000000",
+    "--bg-raised": "#121212",
+    "--bg-hover": "#0a1f0a",
+    "--border": "#1f3d1f",
+    "--text": "#00cc00",
+    "--text-dim": "#00a000",
+    "--accent": "#88ff88",
+    "--accent-text": "#000000",
+    "--danger": "#ff5fa8",
+    "--ok": "#e6b422",
+    "--row-selected": "#0f3d0f",
+    "--splitter-bg": "#1f3d1f",
+    "--splitter-grip": "#0fa60f",
+    "--splitter-hover-bg": "#1b4e1b",
+    "--chart-1": "#00cc00",
+    "--chart-2": "#e6b422",
+    "--chart-3": "#88ff88",
+    "--chart-4": "#008800",
+    "--chart-5": "#bbffbb",
+    "--chart-6": "#00a000",
+    "--chart-7": "#5fd75f",
+    "--chart-8": "#0f6f0f",
+    "--chart-grid": "#1f3d1f",
+    "--warn": "#e6b422",
+    "--info": "#bbffbb"
+  }
+}

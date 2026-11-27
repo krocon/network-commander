@@ -1,0 +1,23 @@
+{
+  "pairs": [
+    ["--text", "--bg-app", 4.5],
+    ["--text", "--bg-panel", 4.5],
+    ["--text", "--bg-raised", 4.5],
+    ["--text", "--bg-hover", 4.5],
+    ["--text", "--row-selected", 4.5],
+    ["--text-dim", "--bg-app", 4.5],
+    ["--text-dim", "--bg-panel", 4.5],
+    ["--text-dim", "--bg-raised", 4.5],
+    ["--accent-text", "--accent", 4.5],
+    ["--danger", "--bg-panel", 4.5],
+    ["--ok", "--bg-panel", 3],
+    ["--warn", "--bg-panel", 3],
+    ["--info", "--bg-panel", 3],
+    ["--accent", "--bg-app", 3],
+    ["--accent", "--bg-panel", 3],
+    ["--splitter-grip", "--splitter-bg", 3],
+    ["--splitter-grip", "--splitter-hover-bg", 3],
+    ["--splitter-grip", "--bg-app", 3],
+    ["--splitter-grip", "--bg-panel", 3]
+  ]
+}

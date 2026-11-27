@@ -1,0 +1,33 @@
+{
+  "id": "one-dark-vivid",
+  "name": "One Dark Vivid",
+  "dark": true,
+  "tokens": {
+    "--bg-app": "#282c34",
+    "--bg-panel": "#21252b",
+    "--bg-raised": "#3d424b",
+    "--bg-hover": "#323844",
+    "--border": "#333841",
+    "--text": "#bbbbbb",
+    "--text-dim": "#adb2bb",
+    "--accent": "#6a98f4",
+    "--accent-text": "#1b1d23",
+    "--danger": "#f47a8b",
+    "--ok": "#89ca78",
+    "--row-selected": "#3d424b",
+    "--splitter-bg": "#333841",
+    "--splitter-grip": "#8f96a2",
+    "--splitter-hover-bg": "#434850",
+    "--chart-1": "#61afef",
+    "--chart-2": "#d19a66",
+    "--chart-3": "#89ca78",
+    "--chart-4": "#ef596f",
+    "--chart-5": "#2bbac5",
+    "--chart-6": "#e5c07b",
+    "--chart-7": "#d55fde",
+    "--chart-8": "#be5046",
+    "--chart-grid": "#333841",
+    "--warn": "#e5c07b",
+    "--info": "#2bbac5"
+  }
+}

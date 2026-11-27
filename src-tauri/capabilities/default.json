@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Least privilege for the main window: listening to the app's own events. Processes, files, dialogs and the database are reached only through the app's own Rust commands; no fs, shell, dialog or http access from the webview.",
+  "windows": ["main"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}

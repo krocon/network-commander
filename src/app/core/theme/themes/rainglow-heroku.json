@@ -1,0 +1,33 @@
+{
+  "id": "rainglow-heroku",
+  "name": "Heroku (Rainglow)",
+  "dark": true,
+  "tokens": {
+    "--bg-app": "#1b1b24",
+    "--bg-panel": "#262633",
+    "--bg-raised": "#2c2c3b",
+    "--bg-hover": "#22222d",
+    "--border": "#2c2c3b",
+    "--text": "#c8c7d5",
+    "--text-dim": "#9a9aa6",
+    "--accent": "#8e8ca9",
+    "--accent-text": "#121218",
+    "--danger": "#db8192",
+    "--ok": "#a6fa62",
+    "--row-selected": "#2c2c3b",
+    "--splitter-bg": "#2c2c3b",
+    "--splitter-grip": "#9a9aa6",
+    "--splitter-hover-bg": "#3f3f4d",
+    "--chart-1": "#747196",
+    "--chart-2": "#a6fa62",
+    "--chart-3": "#7873ae",
+    "--chart-4": "#ffffff",
+    "--chart-5": "#747196",
+    "--chart-6": "#a6fa62",
+    "--chart-7": "#7873ae",
+    "--chart-8": "#6f6f82",
+    "--chart-grid": "#2c2c3b",
+    "--warn": "#a6fa62",
+    "--info": "#8683a3"
+  }
+}

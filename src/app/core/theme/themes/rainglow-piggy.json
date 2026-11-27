@@ -1,0 +1,33 @@
+{
+  "id": "rainglow-piggy",
+  "name": "Piggy (Rainglow)",
+  "dark": true,
+  "tokens": {
+    "--bg-app": "#3d2f34",
+    "--bg-panel": "#4b3a40",
+    "--bg-raised": "#544148",
+    "--bg-hover": "#46363b",
+    "--border": "#544148",
+    "--text": "#edebe6",
+    "--text-dim": "#c5b9be",
+    "--accent": "#f98eaa",
+    "--accent-text": "#31262a",
+    "--danger": "#e7acb7",
+    "--ok": "#8fbe00",
+    "--row-selected": "#544148",
+    "--splitter-bg": "#544148",
+    "--splitter-grip": "#c5b9be",
+    "--splitter-hover-bg": "#66555b",
+    "--chart-1": "#f987a5",
+    "--chart-2": "#e6db74",
+    "--chart-3": "#8fbe00",
+    "--chart-4": "#fd6a5d",
+    "--chart-5": "#c5b9be",
+    "--chart-6": "#ff9f43",
+    "--chart-7": "#f74774",
+    "--chart-8": "#a3d9ff",
+    "--chart-grid": "#544148",
+    "--warn": "#e6db74",
+    "--info": "#8fbe00"
+  }
+}
