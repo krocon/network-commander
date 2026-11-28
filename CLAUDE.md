@@ -9,7 +9,7 @@
 **Phase 1 (Grundgerüst)**, **Network Scanner (001–002)**, **Speed Test (003–004)**, **Packet Analyzer (005–007)**,
 **Network Monitoring (008–009)**, **Network Topology (010)**,
 **Dashboard/Projekte/Suche (011)** und **Reports & History (012)** – alle neun Module
-sind umgesetzt. **Tool-Installer (014)**: Backend fertig, Oberfläche folgt mit `prompts/015-tool-installer-ui-integration.md`. `module-status` bleibt als
+sind umgesetzt, dazu der **Tool-Installer (014 Backend, 015 Oberfläche in Tools & Integrations)**. `module-status` bleibt als
 Rückfall für Module ohne Seite (derzeit keins). Erledigte Prompts liegen in
 `prompts/done/`.
 
@@ -50,6 +50,9 @@ src/                           Angular 22 (zoneless, Signals, OnPush, Standalone
                                themes/*.json (Lazy-Chunk)
   app/features/themes/         Picker mit Vorschaubildern
   app/features/dashboard|integrations|settings|module-status/   Seiten
+  app/features/integrations/   Seite (Tabelle, Detailkarte, Installer: Kopfzeilen-Button, Bestätigungsdialog, Karte
+                               „Installation“, „Im Terminal installieren“), copy-button; integrations-logic
+                               (TOOL_FACTS nur Fallback ohne Backend, Installer-Ableitungen, copyText)
   app/layout/                  sidebar, toolbar (+ search-logic), statusbar, process-panel (+ process-logic),
                                notification-panel
   app/features/network-scanner/  Seite, Konfigurator (scan-config, Profil-Leiste), nse-picker, Host-Detail
@@ -211,8 +214,8 @@ docs/                          architecture.md (Schichten, Commands, Events, Sch
 - **Tool Detection:** `PATH`, dann übliche Ordner je Plattform (eine aus dem Finder gestartete App hat einen kurzen
   `PATH`). Version über `--version` mit 10 s Zeitlimit. **Wireshark wird nie gestartet** (GUI): Version vom TShark im
   selben Ordner. Ein eigener Pfad muss absolut, ausführbar und wie das Werkzeug benannt sein, damit die Einstellung
-  kein Weg ist, ein anderes Programm zu starten. Von selbst wird nichts heruntergeladen oder installiert; die Seite
-  nennt Quelle und üblichen Paketmanager-Befehl als Text. Windows: auch `%LOCALAPPDATA%\Microsoft\WinGet\Links`.
+  kein Weg ist, ein anderes Programm zu starten. Von selbst wird nichts heruntergeladen oder installiert; installiert
+  wird nur über den Tool-Installer nach Bestätigung. Windows: auch `%LOCALAPPDATA%\Microsoft\WinGet\Links`.
 - **Tool-Installer (014):** siehe `prompts/done/014-tool-installer-backend.design.md`. Nur mit `confirmed: true`, das
   Frontend schickt nur `ToolId`s; Pakete, Flags und Umgebung sind Konstanten (`package()`), das Programm ist der
   gefundene Paketmanager bzw. `pkexec` + absoluter Pfad. macOS `brew` (`NONINTERACTIVE=1`, `HOMEBREW_NO_AUTO_UPDATE=1`;
@@ -223,6 +226,13 @@ docs/                          architecture.md (Schichten, Commands, Events, Sch
   danach immer `detect_all` und ein Ereignis `tool_install_finished`; Event `tools://install`. Installer-Prozesse
   haben `ProcessSpec.no_restart` (kein Neustart aus dem Prozess-Panel ohne Bestätigung). Ein erhöhter Prozess (root
   nach `pkexec`, UAC) lässt sich nicht beenden: `cancelPending`, es startet kein weiteres Paket.
+- **Tool-Installer-Oberfläche (015):** Plan, Paketmanager, Befehle und Hinweise kommen nur aus `tools_install_plan`;
+  `TOOL_FACTS` ist Fallback ohne Backend. Der Plan wird nur geladen, wenn ein Werkzeug fehlt (er erkennt im Backend
+  erneut), nach `detect`, `setPath` und dem Ende eines Laufs. Start nur über `app-confirm-dialog`. Der Zustand liegt
+  im root-`ToolsStore` (`installStatus`, `shownRun`, `installing`); `newerInstallStatus` verhindert, dass eine
+  verspätete Antwort einen schon beendeten Lauf zurücksetzt. Am Ende übernimmt er `InstallStatus.tools` (kein
+  zweites `detect`). Live-Ausgabe nur im Prozess-Panel (`processPanelOpen` + `ProcessStore.select`). Kopieren über
+  `copyText` (wirft nie, ehrliche Meldung in `role="status"`).
 - **SQLite (`rusqlite` bundled)** in `<app-data>/network-commander.sqlite`, Migrationen über `PRAGMA user_version`
   (eine neuere Datenbank wird abgelehnt, nicht „repariert“). Extension-Loading ist per `src-tauri/.cargo/config.toml`
   nicht gebaut. Einstellungen des Frontends sind ein JSON-Dokument (`settings`), höchstens 256 KiB; `mergeSettings`

@@ -2,11 +2,15 @@ import { BackendApi } from '../app/core/api/backend-api';
 import { AppError } from '../app/core/errors/app-error';
 import {
   AppEvent,
+  InstallPlan,
+  InstallStatus,
+  InstallToolResult,
   OutputSnapshot,
   ProcessInfo,
   ProcessOutput,
   SystemInfo,
   ToolId,
+  ToolInstallStep,
   ToolStatus,
 } from '../app/core/models/models';
 import {
@@ -114,6 +118,87 @@ export function tool(id: ToolId, change: Partial<ToolStatus> = {}): ToolStatus {
     version: '1.2.3',
     error: null,
     checkedAt: 1_700_000_000_000,
+    ...change,
+  };
+}
+
+const TOOL_NAMES: Record<ToolId, string> = {
+  tshark: 'TShark',
+  wireshark: 'Wireshark',
+  nmap: 'Nmap',
+  iperf3: 'iPerf3',
+};
+
+/** A step of a macOS (Homebrew) plan; the GUI cask of Wireshark is manual there. */
+export function installStep(id: ToolId, change: Partial<ToolInstallStep> = {}): ToolInstallStep {
+  const cask = id === 'wireshark';
+  const pkg = { tshark: 'wireshark', wireshark: 'wireshark-app', nmap: 'nmap', iperf3: 'iperf3' }[
+    id
+  ];
+  return {
+    tool: id,
+    toolName: TOOL_NAMES[id],
+    packageId: pkg,
+    displayCommand: cask ? `brew install --cask ${pkg}` : `brew install ${pkg}`,
+    eligibility: cask ? 'manual_terminal' : 'direct',
+    requiresAdmin: cask,
+    alreadyInstalled: false,
+    reason: cask ? 'Der Wireshark-Installer fragt nach dem Administrator-Passwort.' : null,
+    postInstallNote:
+      id === 'tshark' || id === 'wireshark' ? 'brew install --cask wireshark-chmodbpf' : null,
+    ...change,
+  };
+}
+
+export function installPlan(
+  steps: ToolInstallStep[],
+  change: Partial<InstallPlan> = {},
+): InstallPlan {
+  return {
+    os: 'macos',
+    manager: {
+      id: 'homebrew',
+      name: 'Homebrew',
+      executablePath: '/opt/homebrew/bin/brew',
+      elevationTool: null,
+    },
+    steps,
+    combinedCommand: steps.length ? steps.map((s) => s.displayCommand).join(' && ') : null,
+    manualCommand:
+      steps
+        .filter((s) => s.eligibility === 'manual_terminal')
+        .map((s) => s.displayCommand)
+        .join(' && ') || null,
+    fallbackHint: null,
+    ...change,
+  };
+}
+
+export function installResult(
+  id: ToolId,
+  change: Partial<InstallToolResult> = {},
+): InstallToolResult {
+  return {
+    tool: id,
+    packageId: installStep(id).packageId,
+    state: 'pending',
+    processId: null,
+    exitCode: null,
+    message: null,
+    ...change,
+  };
+}
+
+export function installStatus(change: Partial<InstallStatus> = {}): InstallStatus {
+  return {
+    runId: 0,
+    state: 'idle',
+    currentTool: null,
+    results: [],
+    startedAt: null,
+    endedAt: null,
+    cancelPending: false,
+    tools: [],
     ...change,
   };
 }
@@ -598,7 +683,14 @@ export class FakeBackendApi extends BackendApi {
   imports: ProfileImport | null = null;
   started: ScanRequest[] = [];
 
+  /** The plan `getToolInstallPlan` answers with (filtered by the requested tools). */
+  plan: InstallPlan = installPlan([]);
+  install: InstallStatus = installStatus();
+  /** Calls of `startToolInstall`. */
+  installStarts: { tools: ToolId[]; confirmed: boolean }[] = [];
+
   private stateHandlers = new Set<(info: ProcessInfo) => void>();
+  private installHandlers = new Set<(status: InstallStatus) => void>();
   private scanHandlers = new Set<(scan: ScanSummary) => void>();
   private intervalHandlers = new Set<(batch: IntervalBatch) => void>();
   private iperfHandlers = new Set<(test: SpeedTestSummary) => void>();
@@ -633,6 +725,37 @@ export class FakeBackendApi extends BackendApi {
       return next;
     });
   pickToolPath = () => this.answer('tool_pick_path', () => this.picked);
+  getToolInstallPlan = (tools?: ToolId[]) =>
+    this.answer('tools_install_plan', () =>
+      tools
+        ? { ...this.plan, steps: this.plan.steps.filter((s) => tools.includes(s.tool)) }
+        : this.plan,
+    );
+  startToolInstall = (tools: ToolId[], confirmed: boolean) =>
+    this.answer('tools_install_start', () => {
+      this.installStarts.push({ tools, confirmed });
+      this.install = installStatus({
+        runId: this.install.runId + 1,
+        state: 'running',
+        currentTool: tools[0] ?? null,
+        results: tools.map((t, i) =>
+          installResult(t, {
+            state: i === 0 ? 'running' : 'pending',
+            processId: i === 0 ? 7 : null,
+          }),
+        ),
+        startedAt: 1_700_000_000_000,
+      });
+      return this.install;
+    });
+  stopToolInstall = () =>
+    this.answer('tools_install_stop', () => {
+      if (this.install.state === 'running') {
+        this.install = { ...this.install, cancelPending: true };
+      }
+      return this.install;
+    });
+  getToolInstallStatus = () => this.answer('tools_install_status', () => this.install);
 
   listProcesses = () => this.answer('process_list', () => this.processes);
   stopProcess = (id: number) => this.answer(`process_stop ${id}`, () => undefined);
@@ -1172,6 +1295,8 @@ export class FakeBackendApi extends BackendApi {
     });
 
   onProcessState = (handler: (info: ProcessInfo) => void) => this.on(this.stateHandlers, handler);
+  onToolInstall = (handler: (status: InstallStatus) => void) =>
+    this.on(this.installHandlers, handler);
   onProcessOutput = (handler: (output: ProcessOutput) => void) =>
     this.on(this.outputHandlers, handler);
   onAppEvent = (handler: (event: AppEvent) => void) => this.on(this.eventHandlers, handler);
@@ -1197,6 +1322,11 @@ export class FakeBackendApi extends BackendApi {
     return Promise.resolve(() => set.delete(handler));
   }
 
+  /** Sends `tools://install` (and keeps it as the current status). */
+  emitInstall(status: InstallStatus): void {
+    this.install = status;
+    this.installHandlers.forEach((h) => h(status));
+  }
   emitState(info: ProcessInfo): void {
     this.stateHandlers.forEach((h) => h(info));
   }

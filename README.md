@@ -8,7 +8,8 @@ Tauri 2 + Angular 22 + Rust, läuft lokal, ohne Cloud.
 Alle neun Module sind umgesetzt (Phasen 1–7 des Auftrags):
 
 - Layout mit Sidebar, Toolbar, rechtem Panel, Prozess-Panel und Statusleiste; 17 Farbschemata (dark/light und mehr)
-- Tool Detection für TShark, Wireshark, Nmap und iPerf3 (Version, Pfad, eigener Pfad); zentrale Prozessverwaltung
+- Tool Detection für TShark, Wireshark, Nmap und iPerf3 (Version, Pfad, eigener Pfad) und Tool-Installer über den
+  System-Paketmanager (nur nach Bestätigung); zentrale Prozessverwaltung
 - SQLite für Einstellungen, Ergebnisse und Ereignisse; globale Suche, Benachrichtigungen, Tastenkürzel
 - **Network Scanner** (Nmap): Host Discovery, TCP Connect/SYN, UDP, ACK/FIN/NULL/Xmas, Service- und OS-Erkennung,
   Timing T0–T5, Parallelisierung, Host-Timeout, Ausschlüsse; Live-Fortschritt; Ergebnis-Tabelle mit Filter
@@ -80,14 +81,21 @@ Alle neun Module sind umgesetzt (Phasen 1–7 des Auftrags):
 
 ## Werkzeuge einrichten
 
-Network Commander installiert nichts selbst; fehlende Werkzeuge zeigt **Tools & Integrations** mit Quelle und
-üblichem Paketmanager-Befehl. Ein eigener Pfad muss absolut, ausführbar und wie das Werkzeug benannt sein.
+**Tools & Integrations** zeigt, was fehlt, und installiert es auf Wunsch über den System-Paketmanager: macOS
+`brew`, Windows `winget`, Linux `pkexec` + `apt-get`/`dnf`/`pacman`/`zypper`. „Alle fehlenden installieren (n)“ in
+der Kopfzeile bzw. „… installieren“ in der Detailkarte öffnen einen Bestätigungsdialog mit Paketmanager, Paketen und
+Befehlen; erst „Installieren“ startet. Wo das System Administratorrechte verlangt (UAC, Polkit), fragt es selbst –
+die App sieht keine Passwörter. Fortschritt je Werkzeug, Abbrechen und „Ausgabe im Prozess-Panel“ stehen in der Karte
+„Installation“; danach aktualisiert sich die Tabelle von selbst. Was nur im Terminal geht (Wireshark-App unter macOS,
+Linux ohne `pkexec`, kein Paketmanager), steht unter „Im Terminal installieren“ mit „Befehl kopieren“. Ohne Backend
+(`pnpm start`) bleibt es beim üblichen Befehl als Text. Ein eigener Pfad muss absolut, ausführbar und wie das Werkzeug
+benannt sein.
 
 | Werkzeug | macOS | Linux | Windows |
 |---|---|---|---|
-| Nmap | `brew install nmap` | `sudo apt install nmap` | Installer von nmap.org (mit Npcap) |
-| TShark/Wireshark | Wireshark.app oder `brew install wireshark` | `sudo apt install tshark` | Wireshark-Installer (mit Npcap) |
-| iPerf3 | `brew install iperf3` | `sudo apt install iperf3` | Build von iperf.fr |
+| Nmap | `brew install nmap` | `sudo apt install nmap` | `winget install Insecure.Nmap` oder Installer von nmap.org |
+| TShark/Wireshark | `brew install wireshark` (TShark), `brew install --cask wireshark-app` (App) | `sudo apt install tshark` | `winget install WiresharkFoundation.Wireshark` |
+| iPerf3 | `brew install iperf3` | `sudo apt install iperf3` | `winget install ar51an.iPerf3` |
 | Zabbix | Server ab 6.0, Zugang über API-Token (empfohlen) oder Benutzer/Passwort | | |
 
 **Rechte:** Die App erhöht nie Rechte. Mitschnitte brauchen Lesezugriff auf die Capture-Geräte: macOS

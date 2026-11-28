@@ -11,19 +11,22 @@
 | 5 | Network Monitoring: Zabbix-Server, Hosts, Kennzahlen, Dashboard, Diagramme, Probleme/Alerts | 008, 009 |
 | 6 | Network Topology: Korrelation Nmap + Zabbix, belegte Verbindungen, Graph | 010 |
 | 7 | Dashboard, Projekte, globale Suche; Reports & History mit Export; Audit, Messungen, CI, Doku | 011, 012, 013 |
-| + | Tool-Installer über den System-Paketmanager: Backend (Oberfläche folgt mit 015) | 014 |
+| + | Tool-Installer über den System-Paketmanager: Backend und Oberfläche in Tools & Integrations | 014, 015 |
 
 Die Design-Dokumente der Halte-Punkte liegen in `prompts/done/*.design.md` und sind zur nachträglichen Freigabe offen
 (der Auftrag wurde ohne Unterbrechung abgearbeitet).
 
 ## Bewusste Abgrenzungen
 
-- Nichts wird von selbst heruntergeladen oder installiert. Einzige Ausnahme ist der Tool-Installer: Auf
-  ausdrücklichen, bestätigten Befehl startet er den vorhandenen System-Paketmanager (Homebrew, winget, apt-get, dnf,
-  pacman, zypper) für fest im Code hinterlegte Pakete. Die App erhöht keine Rechte selbst und sieht keine Passwörter:
+- Nichts wird von selbst heruntergeladen oder installiert: keine automatischen Downloads, kein Installieren beim
+  Start oder im Hintergrund. Einzige Ausnahme ist der Tool-Installer, und nur auf ausdrücklichen Befehl: Klick auf
+  „Installieren“ bzw. „Alle fehlenden installieren“ und Bestätigung im Dialog, der Paketmanager, Pakete und Befehle
+  zeigt. Dann startet er den vorhandenen System-Paketmanager (Homebrew, winget, apt-get, dnf, pacman, zypper) für fest
+  im Code hinterlegte Pakete. Die App erhöht keine Rechte selbst und sieht keine Passwörter:
   Wo Rechte nötig sind, fragt das Betriebssystem (Polkit unter Linux, UAC unter Windows); was ein Terminal braucht
   (Homebrew-Cask mit `sudo`, Linux ohne `pkexec`), wird nur als kopierbarer Befehl angezeigt. Homebrew selbst, Npcap,
-  ChmodBPF und Gruppenrechte werden nie automatisch eingerichtet.
+  ChmodBPF und Gruppenrechte (Capture-Rechte) werden nie automatisch eingerichtet; die Seite nennt sie nach der
+  Installation als Schritt von Hand.
 - Wireshark (GUI) wird nie gestartet; nur TShark.
 - Zabbix wird gelesen und Probleme bestätigt; keine Konfiguration von Zabbix aus der App.
 - Topologie-Kanten nur mit Beleg; keine geratene Verkabelung, kein eigener SNMP/LLDP-Crawler.
