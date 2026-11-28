@@ -1,7 +1,7 @@
 [package]
 name = "network-commander"
 version = "0.1.0"
-description = "Professional network analysis suite: TShark, Nmap, Zabbix and iPerf3 in one window"
+description = "Fast, simple LAN scanner: every device of the local network with MAC, vendor and names"
 authors = ["Marc Kronberg"]
 license = "MIT"
 edition = "2021"
@@ -16,39 +16,23 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 log = "0.4"
-# Zabbix JSON-RPC from Rust only (the webview CSP stays closed); rustls with the OS trust store.
-reqwest = { version = "0.13", default-features = false, features = ["json", "rustls"] }
-# Zabbix tokens and passwords only in the OS keychain (macOS Keychain, Windows Credential Manager,
-# Secret Service).
-keyring = "4.2"
-# Streaming parser for the XML output of Nmap (`-oX -`): no regex on console text.
-quick-xml = "0.42"
-# SQLite for scans, profiles, measurements, settings and events (prompt 000, section 14).
-rusqlite = { version = "0.41", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "2", features = [] }
-# Native "choose executable" dialog, used from Rust only: the webview gets no dialog or fs rights.
+# Native "save as" dialog for table exports, used from Rust only: the webview gets no dialog or fs
+# rights.
 tauri-plugin-dialog = "2"
 tauri-plugin-log = "2"
 tauri-plugin-window-state = "2"
 thiserror = "2"
-# The process manager: child processes, their pipes, stopping and time limits.
-tokio = { version = "1", features = ["rt-multi-thread", "process", "io-util", "sync", "time", "macros"] }
-# PDF reports, offline and pure Rust (prompt 012): text with embedded font, shapes, PNG charts.
-krilla = { version = "0.8", features = ["raster-images"] }
-# The embedded report font (Ubuntu Light, Ubuntu Font Licence; Hack, MIT/Bitstream Vera).
-epaint_default_fonts = "0.36"
-# Text widths for the report layout (already a dependency of krilla's shaper).
-ttf-parser = "0.25"
-# Charts of the frontend arrive as base64 PNG.
-base64 = "0.22"
-# "Show in folder" for exported reports, from Rust only (no capability for the webview).
-tauri-plugin-opener = "2"
-
-# Safe `kill(SIGINT)`: TShark must end cleanly to finish its capture file (no `unsafe`).
-[target.'cfg(unix)'.dependencies]
-nix = { version = "0.31", default-features = false, features = ["signal", "user"] }
+# Sockets (ICMP echo, DNS, mDNS, NetBIOS), the helper programs (`arp`, `ndp`, `route`) and timers.
+tokio = { version = "1", features = ["rt-multi-thread", "process", "io-util", "sync", "time", "macros", "net"] }
+# ICMP and ICMPv6 datagram sockets: ping without root (macOS, Linux with `ping_group_range`).
+socket2 = { version = "0.6", features = ["all"] }
+# The addresses and netmasks of the network interfaces.
+if-addrs = "0.15"
+# Vendor of a MAC address: the IEEE registries (MA-L, MA-M, MA-S), compiled in.
+oui-data = "0.2"
 
 [dev-dependencies]
 tempfile = "3"

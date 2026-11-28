@@ -1,31 +1,28 @@
-//! The system's ARP table (IPv4 neighbours) and the MAC vendor list of Nmap.
+//! The neighbour tables of the system (ARP for IPv4, NDP for IPv6) and MAC vendors.
 //!
-//! Without root rights Nmap cannot send ARP requests, so a scan of the local network reports
-//! neither MAC addresses nor vendors, and devices that do not answer on TCP 80/443 look offline.
-//! While Nmap probes every address, the operating system resolves them by ARP anyway; its table
-//! holds what the devices answered. [`enrich`] adds that to the scan result.
-//!
-//! Reading the table needs no rights: macOS/BSD `arp -an`, Windows `arp -a`, Linux
-//! `/proc/net/arp`. The parsers are pure; [`read_system`] does the I/O.
+//! Probing an address makes the operating system resolve it; its tables then hold every device
+//! that answered, even one whose firewall drops ping. Reading them needs no rights: macOS/BSD
+//! `arp -an` and `ndp -an`. The parsers are pure; [`read_arp`] and [`read_ndp`] do the I/O.
 
-use std::collections::HashMap;
-use std::net::Ipv4Addr;
-use std::path::{Path, PathBuf};
+use std::net::{Ipv4Addr, Ipv6Addr};
 use std::time::Duration;
 
-use crate::models::scanner::ScanHost;
-use crate::services::process_manager::{ProcessManager, ProcessSpec};
+use crate::services::exec;
 
-/// `reason` of a host that only the ARP table shows.
-pub const ARP_REASON: &str = "arp-cache";
+const TABLE_LIMIT: Duration = Duration::from_secs(5);
 
-const ARP_LIMIT: Duration = Duration::from_secs(5);
-
-/// One complete entry of the ARP table.
+/// One resolved IPv4 entry.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Neighbor {
     pub ip: Ipv4Addr,
-    /// `AA:BB:CC:00:11:22`, as Nmap writes it.
+    /// `AA:BB:CC:00:11:22`
+    pub mac: String,
+}
+
+/// One resolved IPv6 entry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Neighbor6 {
+    pub ip: Ipv6Addr,
     pub mac: String,
 }
 
@@ -43,7 +40,8 @@ pub fn normalize_mac(raw: &str) -> Option<String> {
         }
         *byte = u8::from_str_radix(part, 16).ok()?;
     }
-    if bytes == [0; 6] || bytes[0] & 1 == 1 {
+    // 02:00:00:00:00:00 is what macOS shows apps without the "Local Network" permission
+    if bytes == [0; 6] || bytes == [2, 0, 0, 0, 0, 0] || bytes[0] & 1 == 1 {
         return None;
     }
     Some(
@@ -55,12 +53,33 @@ pub fn normalize_mac(raw: &str) -> Option<String> {
     )
 }
 
+/// A locally administered address (bit 1 of the first byte): the private Wi-Fi address of a phone
+/// or a virtual machine. It belongs to no vendor.
+pub fn is_random_mac(mac: &str) -> bool {
+    u8::from_str_radix(mac.get(..2).unwrap_or("00"), 16).is_ok_and(|b| b & 0b10 != 0)
+}
+
+/// The vendor of a MAC address from the IEEE registries (the longest block wins: MA-S, MA-M,
+/// MA-L). Random addresses have none.
+pub fn vendor(mac: &str) -> Option<String> {
+    let hex: String = mac
+        .chars()
+        .filter(char::is_ascii_hexdigit)
+        .collect::<String>()
+        .to_ascii_uppercase();
+    if hex.len() != 12 || is_random_mac(&hex) {
+        return None;
+    }
+    oui_data::lookup(&hex)
+        .map(|record| record.organization().trim().to_owned())
+        .filter(|name| !name.is_empty())
+}
+
 /// The entries of an ARP listing. One line is one entry; its first IPv4 address and its first MAC
-/// address count, so the same parser reads macOS/BSD `arp -an`
-/// (`? (192.168.1.1) at dc:39:6f:4c:f5:4c on en0 ifscope [ethernet]`), Windows `arp -a`
-/// (`  192.168.1.1   dc-39-6f-4c-f5-4c   dynamic`, any language) and Linux `/proc/net/arp`
-/// (`192.168.1.1  0x1  0x2  dc:39:6f:4c:f5:4c  *  eth0`). Unresolved entries are left out.
-pub fn parse_table(text: &str) -> Vec<Neighbor> {
+/// address count, so the parser reads macOS/BSD `arp -an`
+/// (`? (192.168.1.1) at dc:39:6f:4c:f5:4c on en0 ifscope [ethernet]`) as well as Linux
+/// `/proc/net/arp`. Unresolved entries are left out.
+pub fn parse_arp(text: &str) -> Vec<Neighbor> {
     let mut out: Vec<Neighbor> = Vec::new();
     for line in text.lines() {
         if line.contains("incomplete") {
@@ -93,218 +112,86 @@ pub fn parse_table(text: &str) -> Vec<Neighbor> {
     out
 }
 
-/// Nmap's `nmap-mac-prefixes`: OUIs (6 hex digits) and the longer MA-M (7) and MA-S (9) blocks.
-#[derive(Debug, Default)]
-pub struct VendorDb {
-    prefixes: HashMap<String, String>,
-}
-
-impl VendorDb {
-    /// `DC396F AVM Audiovisuelles Marketing und Computersysteme GmbH`; `#` starts a comment.
-    pub fn parse(text: &str) -> Self {
-        let mut prefixes = HashMap::new();
-        for line in text.lines() {
-            let line = line.trim();
-            if line.is_empty() || line.starts_with('#') {
-                continue;
-            }
-            let Some((prefix, vendor)) = line.split_once(char::is_whitespace) else {
-                continue;
-            };
-            let vendor = vendor.trim();
-            if (6..=9).contains(&prefix.len())
-                && prefix.chars().all(|c| c.is_ascii_hexdigit())
-                && !vendor.is_empty()
-            {
-                prefixes.insert(prefix.to_ascii_uppercase(), vendor.to_owned());
-            }
-        }
-        Self { prefixes }
-    }
-
-    /// Reads the file next to Nmap's other data; `None` when there is none.
-    pub fn find(candidates: &[PathBuf]) -> Option<Self> {
-        candidates
-            .iter()
-            .map(|d| d.join("nmap-mac-prefixes"))
-            .find(|f| f.is_file())
-            .and_then(|f| std::fs::read_to_string(f).ok())
-            .map(|text| Self::parse(&text))
-            .filter(|db| !db.prefixes.is_empty())
-    }
-
-    /// The vendor of the longest matching block. Locally administered (random) addresses, such as
-    /// the private Wi-Fi addresses of phones, have none.
-    pub fn lookup(&self, mac: &str) -> Option<&str> {
-        let hex: String = mac.chars().filter(char::is_ascii_hexdigit).collect();
-        let hex = hex.to_ascii_uppercase();
-        if hex.len() != 12 {
-            return None;
-        }
-        let first = u8::from_str_radix(&hex[..2], 16).ok()?;
-        if first & 0b10 != 0 {
-            return None;
-        }
-        [9, 7, 6]
-            .iter()
-            .find_map(|&n| self.prefixes.get(&hex[..n]))
-            .map(String::as_str)
-    }
-}
-
-/// What the ARP table added to a scan.
-#[derive(Debug, Default, PartialEq, Eq)]
-pub struct Enriched {
-    /// Hosts Nmap found that got their MAC address from the table.
-    pub macs: usize,
-    /// Hosts Nmap reported without answer that the table shows (now `up`, reason [`ARP_REASON`]).
-    pub hosts: usize,
-}
-
-/// Adds MAC addresses and vendors from the ARP table to the hosts of a scan.
-///
-/// A host without answer only becomes `up` when Nmap did not do ARP itself (no host has a MAC of
-/// Nmap's): then Nmap probed it, and the table holds the answer the device gave the system. When
-/// Nmap ran with rights, its own ARP result stands and an old table entry must not overrule it.
-/// Only hosts Nmap reported count, so nothing outside the scanned targets is added.
-pub fn enrich(hosts: &mut [ScanHost], table: &[Neighbor], vendors: Option<&VendorDb>) -> Enriched {
-    let mut out = Enriched::default();
-    if table.is_empty() {
-        return out;
-    }
-    let by_ip: HashMap<Ipv4Addr, &str> = table.iter().map(|n| (n.ip, n.mac.as_str())).collect();
-    let nmap_did_arp = hosts.iter().any(|h| h.mac.is_some());
-    for host in hosts.iter_mut() {
-        if host.mac.is_some() {
-            continue;
-        }
-        let Some(mac) = host
-            .ip
-            .as_deref()
-            .and_then(|ip| ip.parse::<Ipv4Addr>().ok())
-            .and_then(|ip| by_ip.get(&ip))
+/// The entries of macOS/BSD `ndp -an` on `interface`:
+/// `fe80::1%en0   dc:39:6f:4c:f5:4c   en0 23h59m58s S R`. Unresolved and multicast entries are
+/// left out; the zone (`%en0`) is dropped.
+pub fn parse_ndp(text: &str, interface: &str) -> Vec<Neighbor6> {
+    let mut out: Vec<Neighbor6> = Vec::new();
+    for line in text.lines() {
+        let mut tokens = line.split_whitespace();
+        let (Some(addr), Some(mac), Some(netif)) = (tokens.next(), tokens.next(), tokens.next())
         else {
             continue;
         };
-        let up = host.status == "up";
-        if !up && nmap_did_arp {
+        if netif != interface {
             continue;
         }
-        host.mac = Some((*mac).to_owned());
-        if host.vendor.is_none() {
-            host.vendor = vendors.and_then(|v| v.lookup(mac)).map(str::to_owned);
+        let addr = addr.split('%').next().unwrap_or(addr);
+        let (Ok(ip), Some(mac)) = (addr.parse::<Ipv6Addr>(), normalize_mac(mac)) else {
+            continue;
+        };
+        if ip.is_multicast() || ip.is_unspecified() || ip.is_loopback() {
+            continue;
         }
-        if up {
-            out.macs += 1;
-        } else {
-            host.status = "up".into();
-            host.reason = Some(ARP_REASON.into());
-            out.hosts += 1;
+        if !out.iter().any(|n| n.ip == ip) {
+            out.push(Neighbor6 { ip, mac });
         }
     }
     out
 }
 
-/// The ARP table as the system gave it.
+/// What reading the ARP table gave.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct SystemTable {
+pub struct ArpTable {
     pub neighbors: Vec<Neighbor>,
     /// macOS answered with an empty table: it hides the link-layer addresses from apps that lack
     /// the "Local Network" permission (Privacy & Security), and does not say so.
     pub hidden: bool,
 }
 
-/// The ARP table of this computer; empty when it cannot be read (nothing then is added).
-pub async fn read_system(processes: &ProcessManager) -> SystemTable {
+/// The ARP table of this computer; empty when it cannot be read.
+pub async fn read_arp() -> ArpTable {
     if cfg!(target_os = "linux") {
         let text = tokio::fs::read_to_string("/proc/net/arp")
             .await
             .unwrap_or_default();
-        return SystemTable {
-            neighbors: parse_table(&text),
+        return ArpTable {
+            neighbors: parse_arp(&text),
             hidden: false,
         };
     }
-    let Some(program) = arp_program() else {
-        return SystemTable::default();
+    let Some(program) = exec::find_program(&["/usr/sbin/arp", "/sbin/arp"]) else {
+        return ArpTable::default();
     };
-    let args = if cfg!(windows) { "-a" } else { "-an" };
-    let spec = ProcessSpec {
-        tool: "arp".into(),
-        label: "ARP-Tabelle lesen".into(),
-        program,
-        args: vec![args.to_owned()],
-        env: vec![("LC_ALL".into(), "C".into())],
-        observe_only: false,
-        no_restart: true,
-    };
-    match processes.run_capture(spec, ARP_LIMIT).await {
-        Ok(captured) => SystemTable {
-            neighbors: parse_table(&captured.stdout),
-            hidden: cfg!(target_os = "macos")
-                && captured.info.exit_code == Some(0)
-                && captured.stdout.trim().is_empty(),
+    match exec::run(&program, &["-an"], TABLE_LIMIT).await {
+        Ok(text) => ArpTable {
+            hidden: cfg!(target_os = "macos") && text.trim().is_empty(),
+            neighbors: parse_arp(&text),
         },
         Err(e) => {
             log::warn!("ARP table not read: {e}");
-            SystemTable::default()
+            ArpTable::default()
         }
     }
 }
 
-/// The system's `arp`, by absolute path only.
-fn arp_program() -> Option<PathBuf> {
-    let candidates: Vec<PathBuf> = if cfg!(windows) {
-        let root = std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into());
-        vec![Path::new(&root).join("System32").join("ARP.EXE")]
-    } else {
-        vec!["/usr/sbin/arp".into(), "/sbin/arp".into()]
+/// The IPv6 neighbours of this computer on `interface`; empty when they cannot be read.
+pub async fn read_ndp(interface: &str) -> Vec<Neighbor6> {
+    let Some(program) = exec::find_program(&["/usr/sbin/ndp", "/sbin/ndp"]) else {
+        return Vec::new();
     };
-    candidates.into_iter().find(|p| p.is_file())
+    match exec::run(&program, &["-an"], TABLE_LIMIT).await {
+        Ok(text) => parse_ndp(&text, interface),
+        Err(e) => {
+            log::warn!("NDP table not read: {e}");
+            Vec::new()
+        }
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn host(ip: &str, status: &str) -> ScanHost {
-        ScanHost {
-            id: 0,
-            ip: Some(ip.into()),
-            ipv6: None,
-            hostname: None,
-            status: status.into(),
-            reason: Some(
-                if status == "up" {
-                    "syn-ack"
-                } else {
-                    "no-response"
-                }
-                .into(),
-            ),
-            mac: None,
-            vendor: None,
-            os_name: None,
-            os_version: None,
-            os_accuracy: None,
-            device_type: None,
-            segment: None,
-            open_port_count: 0,
-            last_seen: 0,
-            ports: Vec::new(),
-            os_matches: Vec::new(),
-            scripts: Vec::new(),
-            trace: Vec::new(),
-        }
-    }
-
-    fn vendors() -> VendorDb {
-        VendorDb::parse(
-            "# comment\nDC396F AVM Audiovisuelles Marketing und Computersysteme GmbH\n\
-             98FA9B LCFC(Hefei) Electronics Technology\n001BC5 Short Block Owner\n\
-             001BC5001 OpenRB.com, Direct SIA\n0055DA1 KoolPOS\nXYZ broken\n",
-        )
-    }
 
     #[test]
     fn normalizes_macs_and_refuses_what_is_no_device() {
@@ -319,6 +206,7 @@ mod tests {
         assert_eq!(normalize_mac("ff:ff:ff:ff:ff:ff"), None);
         assert_eq!(normalize_mac("01:00:5e:00:00:fb"), None);
         assert_eq!(normalize_mac("00:00:00:00:00:00"), None);
+        assert_eq!(normalize_mac("02:00:00:00:00:00"), None);
         assert_eq!(normalize_mac("dc:39:6f:4c:f5"), None);
         assert_eq!(normalize_mac("dc:39:6f:4c:f5:4cc"), None);
         assert_eq!(normalize_mac("192.168.1.1"), None);
@@ -334,116 +222,52 @@ mod tests {
             fritz.box (192.168.178.4) at 98:fa:9b:34:a2:b3 on en0 ifscope [ethernet]\n\
             ? (224.0.0.251) at 1:0:5e:0:0:fb on en0 ifscope permanent [ethernet]\n\
             ? (192.168.178.1) at dc:39:6f:4c:f5:4c on en1 ifscope [ethernet]\n";
-        let table = parse_table(text);
+        let table = parse_arp(text);
         let ips: Vec<String> = table.iter().map(|n| n.ip.to_string()).collect();
         assert_eq!(ips, ["192.168.64.1", "192.168.178.1", "192.168.178.4"]);
         assert_eq!(table[1].mac, "DC:39:6F:4C:F5:4C");
     }
 
     #[test]
-    fn reads_windows_and_linux_listings() {
-        let windows = "\r\nSchnittstelle: 192.168.178.20 --- 0x7\r\n  Internetadresse      \
-            Physische Adresse     Typ\r\n  192.168.178.1         dc-39-6f-4c-f5-4c     dynamisch\r\n  \
-            192.168.178.255       ff-ff-ff-ff-ff-ff     statisch\r\n";
-        let table = parse_table(windows);
-        assert_eq!(table.len(), 1);
-        assert_eq!(table[0].ip, Ipv4Addr::new(192, 168, 178, 1));
-
+    fn reads_the_linux_listing() {
         let linux =
             "IP address       HW type     Flags       HW address            Mask     Device\n\
             192.168.1.1      0x1         0x2         dc:39:6f:4c:f5:4c     *        eth0\n\
             192.168.1.9      0x1         0x0         00:00:00:00:00:00     *        eth0\n";
-        let table = parse_table(linux);
+        let table = parse_arp(linux);
         assert_eq!(table.len(), 1);
         assert_eq!(table[0].mac, "DC:39:6F:4C:F5:4C");
     }
 
     #[test]
-    fn finds_the_vendor_of_the_longest_block() {
-        let db = vendors();
+    fn reads_the_ndp_listing_of_one_interface() {
+        let text = "Neighbor                        Linklayer Address  Netif Expire    1s 5s\n\
+            fe80::1%en0                     dc:39:6f:4c:f5:4c    en0 23h59m58s S  R\n\
+            2003:de:2709:3d00::1            dc:39:6f:4c:f5:4c    en0 23h59m58s S  R\n\
+            fe80::9afa:9bff:fe34:a2b3%en0   98:fa:9b:34:a2:b3    en0 permanent R\n\
+            fe80::5%en0                     (incomplete)         en0 expired   N\n\
+            ff02::fb%en0                    33:33:0:0:0:fb       en0 permanent R\n\
+            fe80::aede:48ff:fe00:1122%en5   ac:de:48:0:11:22     en5 permanent R\n";
+        let table = parse_ndp(text, "en0");
+        let ips: Vec<String> = table.iter().map(|n| n.ip.to_string()).collect();
         assert_eq!(
-            db.lookup("DC:39:6F:4C:F5:4C"),
-            Some("AVM Audiovisuelles Marketing und Computersysteme GmbH")
+            ips,
+            [
+                "fe80::1",
+                "2003:de:2709:3d00::1",
+                "fe80::9afa:9bff:fe34:a2b3"
+            ]
         );
-        assert_eq!(
-            db.lookup("00:1B:C5:00:1F:00"),
-            Some("OpenRB.com, Direct SIA")
-        );
-        assert_eq!(db.lookup("00:1B:C5:FF:00:00"), Some("Short Block Owner"));
-        assert_eq!(db.lookup("00:55:DA:1F:00:00"), Some("KoolPOS"));
-        // random (locally administered) address of a phone
-        assert_eq!(db.lookup("DE:39:6F:4C:F5:4C"), None);
-        assert_eq!(db.lookup("AA:BB:CC:00:11:22"), None);
+        assert_eq!(table[2].mac, "98:FA:9B:34:A2:B3");
     }
 
     #[test]
-    fn adds_macs_and_hosts_that_only_answered_arp() {
-        let table = parse_table(
-            "? (192.168.178.1) at dc:39:6f:4c:f5:4c on en0\n\
-             ? (192.168.178.4) at 98:fa:9b:34:a2:b3 on en0\n\
-             ? (192.168.178.99) at 98:fa:9b:00:00:01 on en0\n",
-        );
-        let mut hosts = vec![
-            host("192.168.178.1", "up"),
-            host("192.168.178.4", "down"),
-            host("192.168.178.5", "down"),
-        ];
-        let db = vendors();
-        let added = enrich(&mut hosts, &table, Some(&db));
-        assert_eq!(added, Enriched { macs: 1, hosts: 1 });
-        assert_eq!(hosts[0].mac.as_deref(), Some("DC:39:6F:4C:F5:4C"));
-        assert_eq!(hosts[0].reason.as_deref(), Some("syn-ack"));
-        assert!(hosts[0].vendor.as_deref().unwrap().starts_with("AVM"));
-        assert_eq!(hosts[1].status, "up");
-        assert_eq!(hosts[1].reason.as_deref(), Some(ARP_REASON));
-        assert_eq!(hosts[2].status, "down");
-        assert_eq!(hosts[2].mac, None);
-        // .99 was not scanned: nothing is added for it
-        assert_eq!(hosts.len(), 3);
-    }
-
-    #[test]
-    fn nmaps_own_arp_result_stands() {
-        let table = parse_table(
-            "? (192.168.178.4) at 98:fa:9b:34:a2:b3 on en0\n\
-             ? (192.168.178.7) at 98:fa:9b:34:a2:b7 on en0\n",
-        );
-        let mut hosts = vec![
-            host("192.168.178.1", "up"),
-            host("192.168.178.4", "down"),
-            host("192.168.178.7", "up"),
-        ];
-        hosts[0].mac = Some("DC:39:6F:4C:F5:4C".into());
-        hosts[0].vendor = Some("AVM GmbH".into());
-        let added = enrich(&mut hosts, &table, None);
-        assert_eq!(added, Enriched { macs: 1, hosts: 0 });
-        assert_eq!(hosts[0].vendor.as_deref(), Some("AVM GmbH"));
-        assert_eq!(hosts[1].status, "down");
-        assert_eq!(hosts[2].mac.as_deref(), Some("98:FA:9B:34:A2:B7"));
-        assert_eq!(hosts[2].vendor, None);
-    }
-
-    /// Reads this computer's table and Nmap's vendor list (`cargo test -- --ignored`). On macOS a
-    /// test binary often lacks the "Local Network" permission: then the table is `hidden`.
-    #[tokio::test(flavor = "multi_thread")]
-    #[ignore = "reads the real ARP table"]
-    async fn real_table_and_vendor_list() {
-        let recorder = std::sync::Arc::new(crate::services::testing::Recorder::default());
-        let table = read_system(&ProcessManager::new(recorder)).await;
-        let db = VendorDb::find(&crate::services::nmap_scripts::data_dir_candidates(None));
-        println!("hidden: {}", table.hidden);
-        for n in &table.neighbors {
-            let vendor = db.as_ref().and_then(|d| d.lookup(&n.mac));
-            println!("{} {} {}", n.ip, n.mac, vendor.unwrap_or("–"));
-        }
-        assert!(!table.neighbors.is_empty() || table.hidden);
-        assert!(db.is_some());
-    }
-
-    #[test]
-    fn an_empty_table_changes_nothing() {
-        let mut hosts = vec![host("192.168.178.4", "down")];
-        assert_eq!(enrich(&mut hosts, &[], None), Enriched::default());
-        assert_eq!(hosts[0].status, "down");
+    fn finds_vendors_but_not_for_random_addresses() {
+        let avm = vendor("DC:39:6F:4C:F5:4C").unwrap();
+        assert!(avm.to_ascii_uppercase().contains("AVM"), "{avm}");
+        assert!(is_random_mac("DE:39:6F:4C:F5:4C"));
+        assert!(!is_random_mac("DC:39:6F:4C:F5:4C"));
+        assert_eq!(vendor("DE:39:6F:4C:F5:4C"), None);
+        assert_eq!(vendor("DC:39:6F"), None);
     }
 }

@@ -28,11 +28,6 @@
               {
                 "glob": "**/*",
                 "input": "public"
-              },
-              {
-                "glob": "*.{js,wasm}",
-                "input": "node_modules/editlicious-editor",
-                "output": "editlicious"
               }
             ],
             "styles": ["node_modules/@guiexpert/table/css/main.css", "src/styles.scss"]
@@ -42,7 +37,7 @@
               "budgets": [
                 {
                   "type": "initial",
-                  "maximumWarning": "1MB",
+                  "maximumWarning": "1.1MB",
                   "maximumError": "2MB"
                 },
                 {

@@ -107,8 +107,6 @@ export const THUMB_TOKENS = [
   '--ok',
   '--warn',
   '--danger',
-  '--chart-1',
-  '--chart-2',
 ] as const;
 
 /** `--thumb-<token>` → `#rrggbb` for the card's style; unresolvable tokens are left out. */

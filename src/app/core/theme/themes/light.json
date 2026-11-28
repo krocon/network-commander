@@ -19,23 +19,6 @@
     "--row-selected": "#d4e4fb",
     "--splitter-bg": "#dce0e6",
     "--splitter-grip": "#5f6b7a",
-    "--splitter-hover-bg": "#c8ced7",
-    "--chart-1": "#1a66d6",
-    "--chart-2": "#b35f00",
-    "--chart-3": "#0f7a4a",
-    "--chart-4": "#9a3fa6",
-    "--chart-5": "#7d6a00",
-    "--chart-6": "#00727a",
-    "--chart-7": "#c0392b",
-    "--chart-8": "#4f5bd5",
-    "--chart-grid": "#d3d7dd",
-    "--proto-tcp": "#1f5fbf",
-    "--proto-udp": "#0b7360",
-    "--proto-dns": "#6a3fc4",
-    "--proto-http": "#3a7310",
-    "--proto-tls": "#845400",
-    "--proto-arp": "#a3306a",
-    "--proto-icmp": "#0b6a87",
-    "--proto-err": "#c21d1d"
+    "--splitter-hover-bg": "#c8ced7"
   }
 }

@@ -1,4 +1,11 @@
-import { placementList, DEFAULT_SETTINGS, mergeSettings } from './settings.models';
+import {
+  DEFAULT_PORT_SCAN,
+  DEFAULT_SETTINGS,
+  PORT_TOP_MAX,
+  cleanLabel,
+  labelMap,
+  mergeSettings,
+} from './settings.models';
 
 describe('mergeSettings', () => {
   it('gives the defaults for nothing and for nonsense', () => {
@@ -10,50 +17,77 @@ describe('mergeSettings', () => {
   it('keeps valid values and repairs broken ones one by one', () => {
     const merged = mergeSettings({
       themeSelection: { mode: 'fixed', theme: 'amber', light: 'LIGHT!', dark: 'matrix' },
-      sidebarCollapsed: true,
-      processPanelOpen: 'yes',
-      processPanelHeight: 9999,
+      detailsOpen: 'yes',
+      detailsWidth: 9999,
+      scanOnStart: false,
+      scanInterface: 'en0; rm -rf',
+      hiddenColumns: ['vendor', 3, ''],
+      // settings of the old suite are dropped
+      processPanelOpen: true,
       unknown: 1,
     });
     expect(merged).toEqual({
       themeSelection: { mode: 'fixed', theme: 'amber', light: 'light', dark: 'matrix' },
-      sidebarCollapsed: true,
-      processPanelOpen: false,
-      processPanelHeight: 640,
-      scannerConfirmedTargets: [],
-      captureFilterHistory: [],
-      packetColumnsHidden: null,
-      activeProjectId: 1,
-      dashboardLayout: null,
+      detailsOpen: true,
+      detailsWidth: 640,
+      scanOnStart: false,
+      scanInterface: null,
+      scanRange: null,
+      savedRanges: [],
+      scanPorts: true,
+      scanMode: 'once',
+      portScan: DEFAULT_PORT_SCAN,
+      hiddenColumns: ['vendor'],
+      deviceLabels: {},
     });
-    expect(
-      mergeSettings({ scannerConfirmedTargets: ['10.0.0.0/24', 3, '', 'x'.repeat(300)] })
-        .scannerConfirmedTargets,
-    ).toEqual(['10.0.0.0/24']);
-    expect(mergeSettings({ processPanelHeight: NaN }).processPanelHeight).toBe(260);
-    expect(mergeSettings({ processPanelHeight: 10.4 }).processPanelHeight).toBe(140);
+    expect(mergeSettings({ detailsWidth: NaN }).detailsWidth).toBe(360);
+    expect(mergeSettings({ detailsWidth: 10.4 }).detailsWidth).toBe(260);
+    expect(mergeSettings({ scanInterface: 'en7' }).scanInterface).toBe('en7');
   });
 
-  it('takes the active project and a dashboard layout, and repairs both', () => {
-    expect(mergeSettings({ activeProjectId: 4 }).activeProjectId).toBe(4);
-    for (const bad of [0, -1, 1.5, '4', null]) {
-      expect(mergeSettings({ activeProjectId: bad }).activeProjectId).toBe(1);
-    }
+  it('keeps ranges of two IPv4 addresses, each saved range once', () => {
+    const range = { first: '192.168.178.1', last: '192.168.178.100' };
+    expect(mergeSettings({ scanRange: range }).scanRange).toEqual(range);
+    expect(mergeSettings({ scanRange: { first: '1.2.3', last: '1.2.3.4' } }).scanRange).toBeNull();
     expect(
-      mergeSettings({
-        dashboardLayout: [
-          { id: 'kpi-devices', size: 2 },
-          { id: 'kpi-devices', size: 1 },
-          { id: 'Bad Id!', size: 1 },
-          { id: 'feed', size: 7 },
-          'x',
-        ],
-      }).dashboardLayout,
-    ).toEqual([
-      { id: 'kpi-devices', size: 2 },
-      { id: 'feed', size: 1 },
+      mergeSettings({ scanRange: { first: '1.2.3.256', last: '1.2.3.4' } }).scanRange,
+    ).toBeNull();
+    expect(mergeSettings({ savedRanges: [range, range, 'x', { first: 1 }] }).savedRanges).toEqual([
+      range,
     ]);
-    expect(mergeSettings({ dashboardLayout: 'all' }).dashboardLayout).toBeNull();
-    expect(placementList([])).toEqual([]);
+    expect(mergeSettings({ scanMode: 'live' }).scanMode).toBe('live');
+    expect(mergeSettings({ scanMode: 'often' }).scanMode).toBe('once');
+  });
+
+  it('cleans the names and comments of devices', () => {
+    expect(
+      labelMap({
+        'AA:BB:CC:00:11:22': { name: '  NAS  ', comment: '' },
+        '192.168.1.9': { comment: 'Keller' },
+        empty: { name: '   ' },
+        broken: 'x',
+        ['k'.repeat(65)]: { name: 'too long a key' },
+      }),
+    ).toEqual({
+      'AA:BB:CC:00:11:22': { name: 'NAS' },
+      '192.168.1.9': { comment: 'Keller' },
+    });
+    expect(labelMap([{ name: 'x' }])).toEqual({});
+    expect(cleanLabel({ name: 'n'.repeat(200) })?.name).toHaveLength(100);
+    expect(cleanLabel(null)).toBeNull();
+  });
+
+  it('keeps the port scan choice and repairs it', () => {
+    expect(mergeSettings({}).portScan).toEqual(DEFAULT_PORT_SCAN);
+    expect(mergeSettings({ portScan: { kind: 'list', top: 99999, list: '22' } }).portScan).toEqual({
+      kind: 'list',
+      top: PORT_TOP_MAX,
+      list: '22',
+    });
+    expect(mergeSettings({ portScan: { kind: 'x', top: 0.2, list: 5 } }).portScan).toEqual({
+      ...DEFAULT_PORT_SCAN,
+      top: 1,
+    });
+    expect(mergeSettings({ portScan: 'all' }).portScan).toEqual(DEFAULT_PORT_SCAN);
   });
 });

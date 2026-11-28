@@ -1,12 +1,11 @@
-import { NAV_ITEMS } from './core/navigation/nav-items';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
-import { FakeBackendApi, appEvent, tool } from '../testing/fake-backend-api';
+import { provideRouter, Router } from '@angular/router';
+import { FakeBackendApi, device, scanState } from '../testing/fake-backend-api';
 import { App } from './app';
 import { routes } from './app.routes';
 import { BackendApi } from './core/api/backend-api';
-import { ToolsStore } from './core/state/tools.store';
-import { EditorLoader } from './shared/text-viewer';
+import { SettingsService } from './core/settings/settings.service';
+import { DEVICE_COLUMNS } from './features/lan/lan-logic';
 
 describe('App', () => {
   let api: FakeBackendApi;
@@ -14,12 +13,7 @@ describe('App', () => {
 
   async function create(): Promise<void> {
     TestBed.configureTestingModule({
-      providers: [
-        provideRouter(routes, withComponentInputBinding()),
-        { provide: BackendApi, useValue: api },
-        // the editor's files are not there in a test: the viewer stays on plain text
-        { provide: EditorLoader, useValue: { load: () => new Promise<void>(() => undefined) } },
-      ],
+      providers: [provideRouter(routes), { provide: BackendApi, useValue: api }],
     });
     const fixture = TestBed.createComponent(App);
     el = fixture.nativeElement as HTMLElement;
@@ -35,6 +29,29 @@ describe('App', () => {
     );
   }
 
+  function button(label: string): HTMLButtonElement | undefined {
+    return [...el.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+      b.textContent?.includes(label),
+    );
+  }
+
+  const devices = [
+    device('192.168.178.1', {
+      mac: 'DC:39:6F:4C:F5:4C',
+      hostname: 'fritz.box',
+      vendor: 'AVM GmbH',
+      isGateway: true,
+      pingMs: 2,
+    }),
+    device('192.168.178.4', {
+      mac: '98:FA:9B:34:A2:B3',
+      hostname: 'proxmox.fritz.box',
+      dnsName: 'proxmox.fritz.box',
+      vendor: 'LCFC(Hefei) Electronics',
+    }),
+    device('192.168.178.46', { hostname: 'Tower.fritz.box', netbiosName: 'TOWER' }),
+  ];
+
   beforeEach(() => {
     api = new FakeBackendApi();
     // jsdom has none; the table only needs it to exist
@@ -48,137 +65,362 @@ describe('App', () => {
       addEventListener: () => undefined,
       removeEventListener: () => undefined,
     });
+    // jsdom has no modal dialogs
+    const proto = HTMLDialogElement.prototype as unknown as Record<string, unknown>;
+    proto['showModal'] = function (this: HTMLDialogElement) {
+      this.setAttribute('open', '');
+    };
+    proto['close'] = function (this: HTMLDialogElement) {
+      this.removeAttribute('open');
+      this.dispatchEvent(new Event('close'));
+    };
   });
 
   afterEach(() => el?.remove());
 
-  it('shows the nine modules and marks those that are not implemented yet', async () => {
+  it('scans on its own at the start and shows the devices as they arrive', async () => {
     await create();
-    const links = [...el.querySelectorAll('app-sidebar nav a')];
-    expect(links.map((a) => a.querySelector('.label')?.textContent)).toEqual([
-      'Dashboard',
-      'Packet Analyzer',
-      'Network Scanner',
-      'Network Monitoring',
-      'Speed Test',
-      'Network Topology',
-      'Reports & History',
-      'Tools & Integrations',
-      'Settings',
-    ]);
-    expect(links.filter((a) => a.querySelector('.phase')).length).toBe(0);
-    await vi.waitFor(() => expect(el.querySelector('app-dashboard-page')).not.toBeNull());
+    await vi.waitFor(() => expect(api.commands).toContain('lan_scan_start null'));
+    await vi.waitFor(() => expect(el.querySelector('[role=progressbar]')).not.toBeNull());
+    expect(button('Anhalten')).toBeDefined();
+
+    api.emitLanState(scanState(devices.slice(0, 1), { phase: 'resolving', progress: 0.7 }));
     await vi.waitFor(() =>
-      expect(el.querySelector('a.active .label')?.textContent).toBe('Dashboard'),
+      expect(el.querySelector('.statusbar')?.textContent).toContain('Geräte: 1'),
     );
+    expect(el.querySelector('.statusbar')?.textContent).toContain('Frage Namen ab');
+
+    api.emitLanState(scanState(devices));
+    await vi.waitFor(() =>
+      expect(el.querySelector('.statusbar')?.textContent).toContain('Geräte: 3'),
+    );
+    expect(el.querySelector('.title')?.textContent).toContain(
+      'Scan von 192.168.178.1 bis 192.168.178.254',
+    );
+    expect(el.querySelector('[role=progressbar]')).toBeNull();
+    // the first device is chosen and shown on the right
+    await vi.waitFor(() =>
+      expect(el.querySelector('app-device-detail h2')?.textContent).toContain('fritz.box'),
+    );
+    expect(el.querySelector('app-device-detail')?.textContent).toContain('AVM GmbH');
+    expect(el.querySelector('app-device-detail')?.textContent).toContain('Router');
   });
 
-  it('detects the tools at the start and shows how many there are', async () => {
-    api.tools = [tool('nmap'), tool('iperf3', { available: false, executablePath: null })];
+  it('does not scan at the start when the settings say so, but on the button', async () => {
+    api.settings = { scanOnStart: false };
+    await create();
+    await vi.waitFor(() => expect(TestBed.inject(SettingsService).loaded()).toBe(true));
+    await vi.waitFor(() => expect(api.commands).toContain('lan_interfaces'));
+    await vi.waitFor(() =>
+      expect(el.querySelector('.title')?.textContent).toContain('Noch kein Scan'),
+    );
+    expect(api.commands).not.toContain('lan_scan_start null');
+    button('Scannen')?.click();
+    await vi.waitFor(() => expect(api.commands).toContain('lan_scan_start null'));
+  });
+
+  it('scans the interface chosen in the settings, by key', async () => {
+    api.settings = { scanOnStart: false, scanInterface: 'en7' };
+    await create();
+    await vi.waitFor(() => expect(api.commands).toContain('lan_interfaces'));
+    press('r', 'KeyR');
+    await vi.waitFor(() => expect(api.commands).toContain('lan_scan_start en7'));
+  });
+
+  it('ignores late updates of an earlier scan', async () => {
+    api.settings = { scanOnStart: false };
+    api.state = scanState(devices, { scanId: 5 });
     await create();
     await vi.waitFor(() =>
-      expect(el.querySelector('app-toolbar .tools')?.textContent).toContain('1 von 2 Werkzeugen'),
+      expect(el.querySelector('.statusbar')?.textContent).toContain('Geräte: 3'),
     );
-    expect(api.commands).toContain('tools_detect');
-    expect(TestBed.inject(ToolsStore).isAvailable('nmap')).toBe(true);
-    await vi.waitFor(() => expect(el.querySelectorAll('app-dashboard-page .tile').length).toBe(3));
+    api.emitLanState(scanState([], { scanId: 4 }));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(el.querySelector('.statusbar')?.textContent).toContain('Geräte: 3');
   });
 
-  it('every module of the navigation has its page', async () => {
+  it('searches names that are not in a column', async () => {
+    api.settings = { scanOnStart: false };
+    api.state = scanState(devices);
     await create();
-    press('7', 'Digit7');
-    await vi.waitFor(() => expect(el.querySelector('app-reports-page')).not.toBeNull());
-    expect(el.querySelector('app-module-status-page')).toBeNull();
-    expect(NAV_ITEMS.every((item) => item.ready)).toBe(true);
-  });
-
-  it('opens the network scanner, which asks for the authorization before a scan', async () => {
-    await create();
-    press('3', 'Digit3');
-    await vi.waitFor(() => expect(el.querySelector('app-network-scanner-page')).not.toBeNull());
-    const page = el.querySelector('app-network-scanner-page')!;
-    await vi.waitFor(() => expect(api.commands).toContain('scanner_list 200 0'));
-    // the host element and the list request exist before the template is drawn (next tick):
-    // wait for the button itself, not only for the page (flaky on slow CI runners)
-    const start = () =>
-      [...page.querySelectorAll('button')].find((b) => b.textContent?.includes('Scan starten'));
-    await vi.waitFor(() => expect(start()).toBeDefined());
-    // disabled before and after tool detection: no target, no authorization yet
-    expect(start()?.disabled).toBe(true);
-    await vi.waitFor(() => expect(page.textContent).toContain('Noch kein Scan gespeichert'));
-  });
-
-  it('opens the process panel by key and remembers it', async () => {
-    await create();
-    await vi.waitFor(() => expect(api.commands).toContain('settings_load'));
-    press('j', 'KeyJ');
-    await vi.waitFor(() => expect(el.querySelector('#process-panel')).not.toBeNull());
-    await vi.waitFor(() => expect(api.saved.at(-1)).toMatchObject({ processPanelOpen: true }));
-    press('j', 'KeyJ');
-    await vi.waitFor(() => expect(el.querySelector('#process-panel')).toBeNull());
-  });
-
-  it('collapses the sidebar by key: icons keep their names', async () => {
-    await create();
-    press('b', 'KeyB');
-    await vi.waitFor(() =>
-      expect(el.querySelector('app-sidebar')?.classList.contains('collapsed')).toBe(true),
-    );
-    expect(el.querySelector('app-sidebar nav a')?.getAttribute('aria-label')).toBe('Dashboard');
-  });
-
-  it('counts unread events at the bell and reads them when the panel closes', async () => {
-    api.events = [appEvent(2), appEvent(1, { read: true })];
-    await create();
-    await vi.waitFor(() => expect(el.querySelector('.bell .count')?.textContent).toBe('1'));
-    const bell = el.querySelector<HTMLButtonElement>('.bell');
-    bell?.click();
-    await vi.waitFor(() => expect(el.querySelectorAll('app-notification-panel li').length).toBe(2));
-    expect(el.querySelectorAll('app-notification-panel li.unread').length).toBe(1);
-    bell?.click();
-    await vi.waitFor(() => expect(el.querySelector('app-notification-panel')).toBeNull());
-    await vi.waitFor(() => expect(api.commands).toContain('events_mark_read'));
-    await vi.waitFor(() => expect(el.querySelector('.bell .count')).toBeNull());
-  });
-
-  it('finds a module in the search and goes there with Enter', async () => {
-    await create();
-    press('k', 'KeyK');
-    const input = el.querySelector<HTMLInputElement>('app-toolbar input');
+    const input = await vi.waitFor(() => {
+      const i = el.querySelector<HTMLInputElement>('input[type=search]');
+      if (!i) throw new Error('no search field');
+      return i;
+    });
+    press('f', 'KeyF');
     await vi.waitFor(() => expect(document.activeElement).toBe(input));
-    if (!input) throw new Error('no search field');
-    input.value = 'iperf';
+    input.value = 'tower';
     input.dispatchEvent(new Event('input'));
     await vi.waitFor(() =>
-      expect(el.querySelector('#search-results li.active')?.textContent).toContain('Speed Test'),
-    );
-    input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
-    await vi.waitFor(() =>
-      expect(el.querySelector('app-speed-test-page h1')?.textContent).toBe('Speed Test'),
+      expect(el.querySelector('.statusbar')?.textContent).toContain('Geräte: 1 von 3'),
     );
   });
 
-  it('sets the path of a tool on the integrations page and shows a refusal', async () => {
+  it('names a device and keeps the name in the settings', async () => {
+    api.settings = { scanOnStart: false };
+    api.state = scanState(devices);
     await create();
-    press('8', 'Digit8');
     await vi.waitFor(() =>
-      expect(el.querySelector('app-integrations-page .detail')).not.toBeNull(),
+      expect(el.querySelector('app-device-detail h2')?.textContent).toContain('fritz.box'),
     );
-    const page = el.querySelector('app-integrations-page') as HTMLElement;
-    const input = page.querySelector<HTMLInputElement>('.path input');
-    const form = page.querySelector<HTMLFormElement>('form.path');
-    if (!input || !form) throw new Error('no path form');
-    input.value = '/own/tshark';
-    form.dispatchEvent(new Event('submit', { cancelable: true }));
-    await vi.waitFor(() => expect(api.commands).toContain('tool_set_path tshark /own/tshark'));
-
-    api.failure = { code: 'invalid_input', message: 'the file must be named tshark' };
-    input.value = '/own/evil';
-    form.dispatchEvent(new Event('submit', { cancelable: true }));
+    press('e', 'KeyE');
+    const dialog = await vi.waitFor(() => {
+      const d = el.querySelector('app-label-dialog dialog');
+      if (!d) throw new Error('no dialog');
+      return d;
+    });
+    const name = dialog.querySelector<HTMLInputElement>('input')!;
+    const comment = dialog.querySelector<HTMLTextAreaElement>('textarea')!;
+    name.value = '  Router Keller ';
+    comment.value = 'zweiter Stock';
+    dialog.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await vi.waitFor(() => expect(el.querySelector('app-label-dialog')).toBeNull());
     await vi.waitFor(() =>
-      expect(page.querySelector('[role=alert]')?.textContent).toContain(
-        'Eingabe nicht möglich: the file must be named tshark',
+      expect(api.saved.at(-1)).toMatchObject({
+        deviceLabels: { 'DC:39:6F:4C:F5:4C': { name: 'Router Keller', comment: 'zweiter Stock' } },
+      }),
+    );
+    await vi.waitFor(() =>
+      expect(el.querySelector('app-device-detail h2')?.textContent).toContain('Router Keller'),
+    );
+    expect(el.querySelector('app-device-detail .comment')?.textContent).toContain('zweiter Stock');
+  });
+
+  it('shows the hints of the scan and an error of the backend', async () => {
+    api.settings = { scanOnStart: false };
+    api.state = scanState(devices, { hints: ['macOS gibt die ARP-Tabelle nicht frei'] });
+    await create();
+    await vi.waitFor(() =>
+      expect(el.querySelector('.notices')?.textContent).toContain('ARP-Tabelle nicht frei'),
+    );
+    api.failure = { code: 'network_error', message: 'keine Schnittstelle' };
+    button('Scannen')?.click();
+    await vi.waitFor(() =>
+      expect(el.querySelector('.notices [role=alert]')?.textContent).toContain(
+        'Netzwerk nicht nutzbar: keine Schnittstelle',
       ),
     );
+  });
+
+  it('says where the scan is not supported and offers no button', async () => {
+    api.info = { ...api.info, os: 'windows', scanSupported: false };
+    await create();
+    await vi.waitFor(() =>
+      expect(el.querySelector('.notices')?.textContent).toContain('nur unter macOS'),
+    );
+    expect(button('Scannen')?.disabled).toBe(true);
+    expect(api.commands).not.toContain('lan_scan_start null');
+  });
+
+  it('exports the visible devices as CSV', async () => {
+    api.settings = { scanOnStart: false };
+    api.state = scanState(devices);
+    await create();
+    await vi.waitFor(() =>
+      expect(el.querySelector('.statusbar')?.textContent).toContain('Geräte: 3'),
+    );
+    press('E', 'KeyE', { shiftKey: true });
+    await vi.waitFor(() => expect(api.savedFiles).toHaveLength(1));
+    const lines = api.savedFiles[0].content.trim().split('\r\n');
+    expect(lines).toHaveLength(4);
+    expect(lines[1]).toContain('192.168.178.1');
+    expect(api.savedFiles[0].name).toMatch(/^Geraete-\d{12}\.csv$/);
+  });
+
+  it('opens the settings and changes what is scanned at the start', async () => {
+    api.settings = { scanOnStart: false };
+    await create();
+    press(',', 'Comma');
+    await vi.waitFor(() => expect(el.querySelector('app-settings-page')).not.toBeNull());
+    const auto = await vi.waitFor(() => {
+      const box = el.querySelector<HTMLInputElement>('app-settings-page input[type=checkbox]');
+      if (!box) throw new Error('no checkbox');
+      return box;
+    });
+    expect(auto.checked).toBe(false);
+    auto.click();
+    await vi.waitFor(() => expect(api.saved.at(-1)).toMatchObject({ scanOnStart: true }));
+    const ports = [
+      ...el.querySelectorAll<HTMLInputElement>('app-settings-page input[type=checkbox]'),
+    ][1];
+    ports.click();
+    await vi.waitFor(() => expect(api.saved.at(-1)).toMatchObject({ scanPorts: false }));
+  });
+
+  it('chooses interface and part of the network in the setup dialog and scans there', async () => {
+    api.settings = { scanOnStart: false };
+    await create();
+    await vi.waitFor(() => expect(api.commands).toContain('lan_interfaces'));
+    const setup = await vi.waitFor(() => {
+      const b = button('Bereich');
+      if (!b) throw new Error('no button');
+      return b;
+    });
+    setup.click();
+    const dialog = await vi.waitFor(() => {
+      const d = el.querySelector('app-scan-setup-dialog dialog');
+      if (!d) throw new Error('no dialog');
+      return d as HTMLElement;
+    });
+    await vi.waitFor(() => expect(dialog.textContent).toContain('12:E4:26:6C:7B:A9'));
+    expect(dialog.textContent).toContain('255.255.255.0');
+    expect(dialog.textContent).toContain('192.168.178.1');
+    const [from, to] = [...dialog.querySelectorAll<HTMLInputElement>('.range input')];
+    expect(from.value).toBe('192.168.178.1');
+    expect(to.value).toBe('192.168.178.254');
+
+    // another interface: its network, a wrong range is refused, a right one scanned and saved
+    const select = dialog.querySelector<HTMLSelectElement>('select')!;
+    select.value = 'en7';
+    select.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(from.value).toBe('10.0.0.1'));
+    to.value = '10.0.1.9';
+    to.dispatchEvent(new Event('input'));
+    await vi.waitFor(() =>
+      expect(dialog.querySelector('[role=alert]')?.textContent).toContain('im Netz von en7'),
+    );
+    to.value = '10.0.0.50';
+    to.dispatchEvent(new Event('input'));
+    await vi.waitFor(() => expect(dialog.querySelector('[role=alert]')).toBeNull());
+    [...dialog.querySelectorAll('button')]
+      .find((b) => b.textContent?.includes('Speichern'))
+      ?.click();
+    await vi.waitFor(() =>
+      expect(api.saved.at(-1)).toMatchObject({
+        savedRanges: [{ first: '10.0.0.1', last: '10.0.0.50' }],
+      }),
+    );
+    dialog.querySelector('form')!.dispatchEvent(new Event('submit', { cancelable: true }));
+    await vi.waitFor(() => expect(api.starts).toHaveLength(1));
+    expect(api.starts[0]).toEqual({
+      interface: 'en7',
+      range: { first: '10.0.0.1', last: '10.0.0.50' },
+      ports: true,
+      keep: false,
+    });
+    await vi.waitFor(() => expect(el.querySelector('app-scan-setup-dialog')).toBeNull());
+    expect(api.saved.at(-1)).toMatchObject({
+      scanInterface: 'en7',
+      scanRange: { first: '10.0.0.1', last: '10.0.0.50' },
+    });
+  });
+
+  it('switches to the live scan in the menu of the start button', async () => {
+    api.settings = { scanOnStart: false };
+    await create();
+    const menuButton = await vi.waitFor(() => {
+      const b = el.querySelector<HTMLButtonElement>('button[aria-haspopup=menu]');
+      if (!b) throw new Error('no menu');
+      return b;
+    });
+    menuButton.click();
+    const live = await vi.waitFor(() => {
+      const item = [...el.querySelectorAll<HTMLButtonElement>('[role=menuitemradio]')].find((b) =>
+        b.textContent?.includes('Live-Scan'),
+      );
+      if (!item) throw new Error('no item');
+      return item;
+    });
+    expect(live.getAttribute('aria-checked')).toBe('false');
+    live.click();
+    await vi.waitFor(() => expect(api.saved.at(-1)).toMatchObject({ scanMode: 'live' }));
+    await vi.waitFor(() => expect(button('Live-Scan')).toBeDefined());
+    button('Live-Scan')?.click();
+    await vi.waitFor(() => expect(api.commands).toContain('lan_scan_start null'));
+    await vi.waitFor(() => expect(el.querySelector('.title .live')).not.toBeNull());
+    expect(button('Live anhalten')).toBeDefined();
+  });
+
+  it('port-scans the chosen device from the menu in the details and shows the progress', async () => {
+    api.settings = { scanOnStart: false };
+    api.state = scanState(devices);
+    await create();
+    const menuButton = await vi.waitFor(() => {
+      const b = el.querySelector<HTMLButtonElement>('button[aria-label="Port-Scan-Menü"]');
+      if (!b) throw new Error('no menu');
+      return b;
+    });
+    menuButton.click();
+    const setup = await vi.waitFor(() => {
+      const item = [...el.querySelectorAll<HTMLButtonElement>('[role=menuitem]')].find((b) =>
+        b.textContent?.includes('Port-Scan einrichten'),
+      );
+      if (!item) throw new Error('no item');
+      return item;
+    });
+    setup.click();
+    const submit = () =>
+      el.querySelector<HTMLButtonElement>('app-port-scan-dialog button[type=submit]');
+
+    const list = await vi.waitFor(() => {
+      const input = el.querySelector<HTMLInputElement>('input[aria-label="Eigene Ports"]');
+      if (!input) throw new Error('no dialog');
+      return input;
+    });
+    list.value = '22, 90-80';
+    list.dispatchEvent(new Event('input'));
+    await vi.waitFor(() =>
+      expect(el.querySelector('dialog [role=alert]')?.textContent).toContain('Anfang nach Ende'),
+    );
+    expect(submit()?.disabled).toBe(true);
+    list.value = '22, 8006';
+    list.dispatchEvent(new Event('input'));
+    await vi.waitFor(() => expect(submit()?.disabled).toBe(false));
+    submit()?.click();
+
+    await vi.waitFor(() =>
+      expect(api.portScans).toEqual([
+        { ip: '192.168.178.1', spec: { kind: 'list', list: '22, 8006' } },
+      ]),
+    );
+    expect(api.saved.at(-1)).toMatchObject({ portScan: { kind: 'list', list: '22, 8006' } });
+    await vi.waitFor(() => expect(button('Port-Scan anhalten')).toBeDefined());
+
+    api.emitPortScan({ ...api.portScan, done: 1, total: 2, open: [22] });
+    await vi.waitFor(() =>
+      expect(el.querySelector('.ports [role=status]')?.textContent).toContain(
+        '1 von 2 Ports · offen: 22',
+      ),
+    );
+    api.emitPortScan({ ...api.portScan, done: 2, running: false, label: '22, 8006' });
+    await vi.waitFor(() =>
+      expect(el.querySelector('.ports [role=status]')?.textContent).toContain(
+        'Fertig: 22, 8006 · offen: 22',
+      ),
+    );
+
+    // ⌘T scans again with the stored setting
+    press('t', 'KeyT');
+    await vi.waitFor(() => expect(api.portScans).toHaveLength(2));
+  });
+
+  it('writes only the changed cells of the same devices, with the time of the change', async () => {
+    // jsdom lays out no width: one column, one row
+    const hidden = DEVICE_COLUMNS.map((c) => c.property).filter((p) => p !== 'ports');
+    api.settings = { scanOnStart: false, hiddenColumns: hidden };
+    api.state = scanState([devices[0]]);
+    await create();
+    await vi.waitFor(() =>
+      expect(el.querySelector('app-device-table')?.textContent).toContain('TCP-Ports'),
+    );
+    expect(el.querySelector('.cell-updated')).toBeNull();
+    api.emitLanState(scanState([{ ...devices[0], openPorts: [53, 80, 443] }], { scanId: 2 }));
+    await vi.waitFor(() =>
+      expect(el.querySelector('.cell-updated')?.textContent).toBe('53, 80, 443'),
+    );
+    expect(el.querySelectorAll('.cell-updated').length).toBe(1);
+  });
+
+  it('opens the colour scheme picker from the toolbar', async () => {
+    api.settings = { scanOnStart: false };
+    await create();
+    const scheme = await vi.waitFor(() => {
+      const b = button('Farbschema');
+      if (!b) throw new Error('no button');
+      return b;
+    });
+    scheme.click();
+    await vi.waitFor(() => expect(el.querySelector('app-theme-picker')).not.toBeNull());
   });
 });

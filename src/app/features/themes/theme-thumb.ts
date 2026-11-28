@@ -5,7 +5,7 @@ import { thumbStyle } from './theme-picker-logic';
 
 /**
  * A small picture of a colour scheme, drawn from its own tokens without image files: the sidebar
- * with the active entry, the toolbar, two cards with a chart line each, table rows with the three
+ * with the active entry, the toolbar, two cards with a coloured line each, table rows with the three
  * states and a selected row, the status line.
  */
 @Component({
@@ -97,10 +97,10 @@ import { thumbStyle } from './theme-picker-logic';
       border-radius: 1px;
     }
     .c1 {
-      background: var(--thumb-chart-1);
+      background: var(--thumb-accent);
     }
     .c2 {
-      background: var(--thumb-chart-2);
+      background: var(--thumb-ok);
     }
     .row {
       display: flex;

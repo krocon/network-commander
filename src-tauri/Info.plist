@@ -3,6 +3,6 @@
 <plist version="1.0">
 <dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Network Commander scannt Geräte im lokalen Netzwerk (Nmap, iPerf3, Zabbix) und liest dazu ihre MAC-Adressen aus der ARP-Tabelle des Systems.</string>
+	<string>Network Commander findet die Geräte im lokalen Netzwerk (Ping, ARP, mDNS, NetBIOS) und zeigt ihre Adressen, Namen und Hersteller.</string>
 </dict>
 </plist>

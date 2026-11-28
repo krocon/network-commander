@@ -22,17 +22,14 @@
 | Akzent und Status | `--accent`, `--accent-text`, `--danger`, `--ok`, `--warn`, `--info` |
 | Auswahl | `--row-selected` |
 | Splitter | `--splitter-bg`, `--splitter-grip`, `--splitter-hover-bg` |
-| Diagramme | `--chart-1` … `--chart-8`, `--chart-grid` (gelesen von `shared/chart/` bei jedem Schemawechsel) |
-| Protokolle | `--proto-tcp`, `--proto-udp`, `--proto-dns`, `--proto-http`, `--proto-tls`, `--proto-arp`, `--proto-icmp`, `--proto-err` (Text auf `--bg-app`, 4,5:1) |
 | Schrift | `--font-ui`, `--font-mono` |
 
 Zustände von Geräten und Werkzeugen nutzen Aliase außerhalb der Blöcke: `--status-online` (`--ok`),
 `--status-offline` (`--danger`), `--status-warning` (`--warn`), `--status-unknown` (`--text-dim`). Zustand wird nie
 nur über Farbe gezeigt, immer auch als Text.
 
-Diagramme (`app-chart`, Apache ECharts) bekommen keine Farben von den Seiten: `chart-logic.ts` liest die Tokens oben
-aus den berechneten Styles. `--chart-1` … `--chart-6` sind gegen `--bg-panel` als Grafik (3:1) geprüft, `--warn`
-zusätzlich als Text (4,5:1), weil Hinweise in Warnfarbe geschrieben werden.
+Der Ping-Punkt der Geräteliste nutzt `--ok` und `--danger`; beide sind gegen `--bg-app` als Grafik (3:1) geprüft,
+`--warn` zusätzlich als Text (4,5:1), weil Hinweise in Warnfarbe geschrieben werden.
 
 ## Neues Token
 

@@ -1,72 +1,23 @@
-import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject } from '@angular/core';
+import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject } from '@angular/core';
 import { Router, RouterOutlet } from '@angular/router';
-import { ActionHandler, ActionService } from './core/actions/action.service';
-import { ActionId } from './core/actions/action-catalog';
-import { NAV_ITEMS } from './core/navigation/nav-items';
-import { PROCESS_PANEL_MAX, PROCESS_PANEL_MIN } from './core/settings/settings.models';
+import { ActionService } from './core/actions/action.service';
+import { BackendApi } from './core/api/backend-api';
 import { SettingsService } from './core/settings/settings.service';
-import { EventsStore } from './core/state/events.store';
-import { ProcessStore } from './core/state/process.store';
-import { ProjectsStore } from './core/state/projects.store';
 import { SystemStore } from './core/state/system.store';
-import { ToolsStore } from './core/state/tools.store';
-import { UiStore } from './core/state/ui.store';
 import { ThemeService } from './core/theme/theme.service';
+import { LanStore } from './features/lan/lan.store';
 import { ThemePickerComponent } from './features/themes/theme-picker';
-import { NotificationPanel } from './layout/notification-panel';
-import { ProcessPanel } from './layout/process-panel';
-import { Sidebar } from './layout/sidebar';
-import { Statusbar } from './layout/statusbar';
-import { Toolbar } from './layout/toolbar';
-import { SplitterComponent } from './shared/splitter';
 
 /**
- * The shell: sidebar, toolbar, the page of the route, the right panel (notifications), the process
- * panel at the bottom and the status line. It starts the stores and gives every action its handler.
+ * The shell: the page of the route and the colour scheme picker. It starts the stores, gives the
+ * global actions their handlers and scans once at the start when the settings say so.
  */
 @Component({
   selector: 'app-root',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [
-    RouterOutlet,
-    Sidebar,
-    Toolbar,
-    Statusbar,
-    ProcessPanel,
-    NotificationPanel,
-    SplitterComponent,
-    ThemePickerComponent,
-  ],
+  imports: [RouterOutlet, ThemePickerComponent],
   template: `
-    <app-sidebar />
-    <div class="center">
-      <app-toolbar />
-      <div class="work">
-        <main id="main" tabindex="-1"><router-outlet /></main>
-        @if (ui.notificationsOpen()) {
-          <app-notification-panel />
-        }
-      </div>
-      @if (panelOpen()) {
-        <app-splitter
-          orientation="horizontal"
-          pane="after"
-          controls="process-panel"
-          label="Höhe der Prozesse ändern"
-          [size]="panelHeight()"
-          [min]="panelMin"
-          [max]="panelMax"
-          (sizeChange)="settings.settings.update(resize($event))"
-          (sizeCommit)="settings.update({ processPanelHeight: $event })"
-        />
-        <div id="process-panel" class="panel" [style.height.px]="panelHeight()">
-          @defer {
-            <app-process-panel />
-          }
-        </div>
-      }
-      <app-statusbar />
-    </div>
+    <main id="main" tabindex="-1"><router-outlet /></main>
     @if (theme.pickerOpen()) {
       @defer {
         <app-theme-picker (closed)="theme.pickerOpen.set(false)" />
@@ -75,93 +26,49 @@ import { SplitterComponent } from './shared/splitter';
   `,
   styles: `
     :host {
-      display: flex;
+      display: block;
       height: 100vh;
       min-width: 0;
     }
-    .center {
-      flex: 1;
-      min-width: 0;
-      display: flex;
-      flex-direction: column;
-    }
-    .work {
-      flex: 1;
-      min-height: 0;
-      display: flex;
-    }
     main {
-      flex: 1;
-      min-width: 0;
+      height: 100%;
       outline: none;
-    }
-    .panel {
-      flex: none;
-      display: flex;
-      min-height: 0;
-    }
-    app-process-panel {
-      flex: 1;
-      min-width: 0;
     }
   `,
 })
 export class App {
-  protected readonly settings = inject(SettingsService);
   protected readonly theme = inject(ThemeService);
-  protected readonly ui = inject(UiStore);
+  private readonly settings = inject(SettingsService);
   private readonly router = inject(Router);
-  private readonly actions = inject(ActionService);
-  private readonly tools = inject(ToolsStore);
-  private readonly processes = inject(ProcessStore);
-  private readonly events = inject(EventsStore);
+  private readonly lan = inject(LanStore);
   private readonly system = inject(SystemStore);
-
-  protected readonly panelMin = PROCESS_PANEL_MIN;
-  protected readonly panelMax = PROCESS_PANEL_MAX;
-  protected readonly panelOpen = computed(() => this.settings.settings().processPanelOpen);
-  protected readonly panelHeight = computed(() => this.settings.settings().processPanelHeight);
+  private readonly api = inject(BackendApi);
+  private autoScanDone = false;
 
   constructor() {
-    const go = Object.fromEntries(
-      NAV_ITEMS.map((item) => [item.action, () => void this.router.navigate(['/', item.path])]),
-    ) as Partial<Record<ActionId, ActionHandler>>;
-    const off = this.actions.register({
-      ...go,
-      OPEN_SEARCH: () => this.ui.focusSearch(),
+    const off = inject(ActionService).register({
+      SCAN_START: () => {
+        if (!this.lan.running()) void this.lan.start();
+      },
+      SCAN_STOP: () => void this.lan.stop(),
+      CLEAR: () => void this.lan.clear(),
       COLOR_SCHEME: () => this.theme.pickerOpen.set(true),
-      TOGGLE_SIDEBAR: () =>
-        this.settings.update({ sidebarCollapsed: !this.settings.settings().sidebarCollapsed }),
-      TOGGLE_PROCESSES: () =>
-        this.settings.update({ processPanelOpen: !this.settings.settings().processPanelOpen }),
-      TOGGLE_NOTIFICATIONS: () => this.toggleNotifications(),
-      DETECT_TOOLS: () => void this.tools.detect(),
       OPEN_SETTINGS: () => void this.router.navigate(['/settings']),
     });
     inject(DestroyRef).onDestroy(off);
 
-    // the backend files new records under the stored project
-    void inject(ProjectsStore).init();
-
-    // processes first: the detection below starts some
-    void this.processes
-      .init()
-      .then(() => Promise.all([this.events.init(), this.system.init(), this.tools.init()]))
-      .then(() => this.tools.detect());
-  }
-
-  /** While dragging: the new height on screen, stored only at the end of the drag. */
-  protected resize(height: number) {
-    return <T extends { processPanelHeight: number }>(s: T): T => ({
-      ...s,
-      processPanelHeight: height,
+    const ready = Promise.all([this.system.init(), this.lan.init()]);
+    // one scan at the start, once settings, system and the last state are in
+    effect(() => {
+      if (!this.settings.loaded() || this.autoScanDone) return;
+      this.autoScanDone = true;
+      const wanted = this.settings.settings().scanOnStart;
+      void ready.then(() => {
+        const supported = this.system.info()?.scanSupported ?? false;
+        if (wanted && supported && this.api.available && this.lan.state().phase === 'idle') {
+          void this.lan.start();
+        }
+      });
     });
-  }
-
-  private toggleNotifications(): void {
-    const open = !this.ui.notificationsOpen();
-    this.ui.notificationsOpen.set(open);
-    // what was on screen counts as read once the panel closes
-    if (!open) void this.events.markAllRead();
   }
 }

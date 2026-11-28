@@ -4,23 +4,18 @@
  * handler on `document`. Ids are never renamed.
  */
 export const ACTIONS = {
-  OPEN_SEARCH: 'Suche öffnen',
+  SCAN_START: 'Netzwerk scannen',
+  SCAN_STOP: 'Scan anhalten',
+  SCAN_SETUP: 'Schnittstelle und Bereich wählen',
+  CLEAR: 'Ergebnisse leeren',
+  EDIT_NAME: 'Name und Kommentar bearbeiten',
+  PORT_SCAN_START: 'Port-Scan des Geräts starten',
+  PORT_SCAN_SETUP: 'Port-Scan einrichten',
+  TOGGLE_DETAILS: 'Details ein-/ausblenden',
+  OPEN_SEARCH: 'Suchen',
+  EXPORT_CSV: 'Liste als CSV exportieren',
   COLOR_SCHEME: 'Farbschema wählen',
-  TOGGLE_SIDEBAR: 'Seitenleiste ein-/ausklappen',
-  TOGGLE_PROCESSES: 'Prozesse ein-/ausblenden',
-  TOGGLE_NOTIFICATIONS: 'Benachrichtigungen ein-/ausblenden',
-  DETECT_TOOLS: 'Werkzeuge neu erkennen',
   OPEN_SETTINGS: 'Einstellungen öffnen',
-  GO_1: 'Dashboard',
-  GO_2: 'Packet Analyzer',
-  GO_3: 'Network Scanner',
-  GO_4: 'Network Monitoring',
-  GO_5: 'Speed Test',
-  GO_6: 'Network Topology',
-  GO_7: 'Reports & History',
-  GO_8: 'Tools & Integrations',
-  GO_9: 'Settings',
-  SCANNER_START: 'Network Scanner: Scan starten',
 } as const;
 
 export type ActionId = keyof typeof ACTIONS;

@@ -39,8 +39,7 @@
     "site": "node scripts/site.mjs",
     "screenshots:install": "playwright install chromium",
     "contrast": "node scripts/check-contrast.mjs",
-    "flaky-hunt": "node scripts/flaky-hunt.mjs",
-    "measure": "cargo test --manifest-path src-tauri/Cargo.toml --release --lib -- --ignored measure_ --nocapture --test-threads=1"
+    "flaky-hunt": "node scripts/flaky-hunt.mjs"
   },
   "private": true,
   "packageManager": "pnpm@12.23.0",
@@ -53,9 +52,6 @@
     "@guiexpert/angular-table": "22.1.119",
     "@guiexpert/table": "1.1.119",
     "@tauri-apps/api": "^2.12.4",
-    "cytoscape": "^3.35.0",
-    "echarts": "^6.1.0",
-    "editlicious-editor": "^1.3.0",
     "lucide": "^1.81.0",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0"
