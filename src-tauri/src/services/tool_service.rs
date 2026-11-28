@@ -408,9 +408,16 @@ mod tests {
 
     #[test]
     fn search_dirs_are_absolute_and_unique() {
-        let joined = std::env::join_paths(["/a/bin", "relative", "/a/bin", "/b"]).unwrap();
+        let (a, b) = if cfg!(windows) {
+            (PathBuf::from(r"C:\a\bin"), PathBuf::from(r"C:\b"))
+        } else {
+            (PathBuf::from("/a/bin"), PathBuf::from("/b"))
+        };
+        let joined =
+            std::env::join_paths([a.as_path(), Path::new("relative"), a.as_path(), b.as_path()])
+                .unwrap();
         let dirs = search_dirs(Some(&joined));
-        assert_eq!(&dirs[..2], [PathBuf::from("/a/bin"), PathBuf::from("/b")]);
+        assert_eq!(&dirs[..2], [a, b]);
         assert!(dirs.iter().all(|d| d.is_absolute()));
         let unique: std::collections::HashSet<_> = dirs.iter().collect();
         assert_eq!(unique.len(), dirs.len());

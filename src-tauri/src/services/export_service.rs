@@ -822,6 +822,7 @@ pub fn write_atomic(target: &Path, bytes: &[u8]) -> AppResult<()> {
         let mut f = std::fs::File::create(&part)?;
         f.write_all(bytes)?;
         f.sync_all()?;
+        drop(f);
         std::fs::rename(&part, target)
     })();
     if let Err(e) = result {
@@ -841,10 +842,15 @@ pub fn copy_atomic(source: &Path, target: &Path) -> AppResult<u64> {
         .with_path(source));
     }
     let part = part_path(target);
-    let result = std::fs::copy(source, &part).and_then(|n| {
-        std::fs::File::open(&part)?.sync_all()?;
-        std::fs::rename(&part, target).map(|_| n)
-    });
+    let result = (|| -> std::io::Result<u64> {
+        let mut src = std::fs::File::open(source)?;
+        let mut dst = std::fs::File::create(&part)?;
+        let n = std::io::copy(&mut src, &mut dst)?;
+        dst.sync_all()?;
+        drop(dst);
+        std::fs::rename(&part, target)?;
+        Ok(n)
+    })();
     match result {
         Ok(n) => Ok(n),
         Err(e) => {

@@ -1247,21 +1247,31 @@ mod tests {
     use super::*;
     use crate::models::OutputStream;
 
+    /// Absolute path on the host the test runs on (Windows needs a drive prefix for `is_absolute`).
+    fn abs(unix: &str) -> PathBuf {
+        if cfg!(windows) {
+            PathBuf::from(format!("C:{}", unix.replace('/', "\\")))
+        } else {
+            PathBuf::from(unix)
+        }
+    }
+
+    fn abs_str(unix: &str) -> String {
+        abs(unix).display().to_string()
+    }
+
     fn found_all() -> FoundPrograms {
         FoundPrograms {
-            brew: Some("/opt/homebrew/bin/brew".into()),
-            // absolute on the host the test runs on
-            winget: Some(if cfg!(windows) {
-                r"C:\Users\u\AppData\Local\Microsoft\WindowsApps\winget.exe".into()
-            } else {
-                "/c/Users/u/AppData/Local/Microsoft/WindowsApps/winget.exe".into()
-            }),
-            apt_get: Some("/usr/bin/apt-get".into()),
-            dnf: Some("/usr/bin/dnf".into()),
-            pacman: Some("/usr/bin/pacman".into()),
-            zypper: Some("/usr/bin/zypper".into()),
-            pkexec: Some("/usr/bin/pkexec".into()),
-            env: Some("/usr/bin/env".into()),
+            brew: Some(abs("/opt/homebrew/bin/brew")),
+            winget: Some(abs(
+                "/Users/u/AppData/Local/Microsoft/WindowsApps/winget.exe",
+            )),
+            apt_get: Some(abs("/usr/bin/apt-get")),
+            dnf: Some(abs("/usr/bin/dnf")),
+            pacman: Some(abs("/usr/bin/pacman")),
+            zypper: Some(abs("/usr/bin/zypper")),
+            pkexec: Some(abs("/usr/bin/pkexec")),
+            env: Some(abs("/usr/bin/env")),
         }
     }
 
@@ -1429,7 +1439,7 @@ mod tests {
             let plan = build_plan("linux", &found, &[], &ToolId::ALL);
             let info = plan.manager.clone().unwrap();
             assert_eq!(info.id, manager);
-            assert_eq!(info.elevation_tool.as_deref(), Some("/usr/bin/pkexec"));
+            assert_eq!(info.elevation_tool, Some(abs_str("/usr/bin/pkexec")));
             let got: Vec<&str> = [
                 ToolId::Tshark,
                 ToolId::Wireshark,
@@ -1558,7 +1568,7 @@ mod tests {
         let found = found_all();
         let spec = |m, t| process_spec(m, &found, package(m, t), "x".into());
         let brew = spec(PackageManagerId::Homebrew, ToolId::Nmap).unwrap();
-        assert_eq!(brew.program, PathBuf::from("/opt/homebrew/bin/brew"));
+        assert_eq!(brew.program, abs("/opt/homebrew/bin/brew"));
         assert_eq!(brew.args, ["install", "nmap"]);
         assert!(brew.env.contains(&("NONINTERACTIVE".into(), "1".into())));
         assert!(brew
@@ -1583,45 +1593,55 @@ mod tests {
         );
 
         let apt = spec(PackageManagerId::Apt, ToolId::Tshark).unwrap();
-        assert_eq!(apt.program, PathBuf::from("/usr/bin/pkexec"));
+        assert_eq!(apt.program, abs("/usr/bin/pkexec"));
         assert_eq!(
             apt.args,
             [
-                "/usr/bin/env",
-                "DEBIAN_FRONTEND=noninteractive",
-                "/usr/bin/apt-get",
-                "install",
-                "-y",
-                "-q",
-                "-o",
-                "DPkg::Lock::Timeout=120",
-                "-o",
-                "Dpkg::Options::=--force-confdef",
-                "-o",
-                "Dpkg::Options::=--force-confold",
-                "tshark"
+                abs_str("/usr/bin/env"),
+                "DEBIAN_FRONTEND=noninteractive".into(),
+                abs_str("/usr/bin/apt-get"),
+                "install".into(),
+                "-y".into(),
+                "-q".into(),
+                "-o".into(),
+                "DPkg::Lock::Timeout=120".into(),
+                "-o".into(),
+                "Dpkg::Options::=--force-confdef".into(),
+                "-o".into(),
+                "Dpkg::Options::=--force-confold".into(),
+                "tshark".into()
             ]
         );
         assert!(apt.env.is_empty());
         assert_eq!(
             spec(PackageManagerId::Dnf, ToolId::Tshark).unwrap().args,
-            ["/usr/bin/dnf", "install", "-y", "wireshark-cli"]
+            [
+                abs_str("/usr/bin/dnf"),
+                "install".into(),
+                "-y".into(),
+                "wireshark-cli".into()
+            ]
         );
         assert_eq!(
             spec(PackageManagerId::Pacman, ToolId::Wireshark)
                 .unwrap()
                 .args,
             [
-                "/usr/bin/pacman",
-                "-S",
-                "--needed",
-                "--noconfirm",
-                "wireshark-qt"
+                abs_str("/usr/bin/pacman"),
+                "-S".into(),
+                "--needed".into(),
+                "--noconfirm".into(),
+                "wireshark-qt".into()
             ]
         );
         assert_eq!(
             spec(PackageManagerId::Zypper, ToolId::Iperf3).unwrap().args,
-            ["/usr/bin/zypper", "--non-interactive", "install", "iperf"]
+            [
+                abs_str("/usr/bin/zypper"),
+                "--non-interactive".into(),
+                "install".into(),
+                "iperf".into()
+            ]
         );
         // without pkexec nothing runs on Linux
         let no_pkexec = FoundPrograms {
