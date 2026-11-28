@@ -302,6 +302,7 @@ impl ToolService {
             label: format!("{name}: Version ermitteln"),
             program,
             args: args.iter().map(|a| (*a).to_owned()).collect(),
+            ..Default::default()
         };
         let captured = self.processes.run_capture(spec, VERSION_LIMIT).await?;
         let version = parse_version(&captured.stdout).or_else(|| parse_version(&captured.stderr));

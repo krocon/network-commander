@@ -1,0 +1,14 @@
+
+===================================================================
+Protocol Hierarchy Statistics
+Filter: 
+
+eth                                      frames:100 bytes:51200
+  ip                                     frames:90 bytes:50000
+    tcp                                  frames:70 bytes:46000
+      tls                                frames:30 bytes:30000
+      http                               frames:5 bytes:2500
+    udp                                  frames:20 bytes:4000
+      dns                                frames:18 bytes:3400
+  arp                                    frames:10 bytes:600
+===================================================================

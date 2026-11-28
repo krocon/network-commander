@@ -53,6 +53,16 @@ export const TOKENS: readonly TokenDef[] = [
     ...EIGHT.map((i) => [`chart-${i}`, `Reihe ${i}`] as const),
     ['chart-grid', 'Gitterlinien'],
   ]),
+  ...group('Protokolle', [
+    ['proto-tcp', 'TCP'],
+    ['proto-udp', 'UDP'],
+    ['proto-dns', 'DNS'],
+    ['proto-http', 'HTTP'],
+    ['proto-tls', 'TLS'],
+    ['proto-arp', 'ARP'],
+    ['proto-icmp', 'ICMP'],
+    ['proto-err', 'Fehler / Expert'],
+  ]),
   { name: '--font-ui', group: 'Schrift', label: 'Oberfläche', kind: 'font' },
   { name: '--font-mono', group: 'Schrift', label: 'Monospace', kind: 'font' },
 ];

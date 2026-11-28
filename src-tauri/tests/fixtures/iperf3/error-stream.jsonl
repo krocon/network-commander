@@ -1,0 +1,2 @@
+{"event":"start","data":{"version":"iperf 3.19","connecting_to":{"host":"10.255.255.1","port":5201}}}
+{"event":"error","data":"unable to connect to server - server may have stopped running or use a different port, firewall issue, etc.: Connection refused"}

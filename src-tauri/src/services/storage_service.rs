@@ -6,10 +6,12 @@ use crate::error::{AppError, AppResult, ErrorCode};
 use crate::models::{now_ms, AppEvent, NewEvent, Severity, ToolId};
 use rusqlite::{params, Connection, OptionalExtension};
 use std::path::Path;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Mutex, MutexGuard};
 
 /// Every migration runs once, in order; `PRAGMA user_version` is the number of those applied.
-const MIGRATIONS: &[&str] = &["
+const MIGRATIONS: &[&str] = &[
+    "
     CREATE TABLE settings (
         key        TEXT PRIMARY KEY,
         value      TEXT NOT NULL,
@@ -33,7 +35,107 @@ const MIGRATIONS: &[&str] = &["
         read       INTEGER NOT NULL DEFAULT 0
     ) STRICT;
     CREATE INDEX events_created_at ON events (created_at DESC);
-"];
+",
+    "
+    CREATE TABLE scans (
+        id              INTEGER PRIMARY KEY AUTOINCREMENT,
+        label           TEXT NOT NULL,
+        targets_json    TEXT NOT NULL,
+        options_json    TEXT NOT NULL,
+        status          TEXT NOT NULL,
+        started_at      INTEGER NOT NULL,
+        finished_at     INTEGER,
+        host_count      INTEGER NOT NULL DEFAULT 0,
+        online_count    INTEGER NOT NULL DEFAULT 0,
+        open_port_count INTEGER NOT NULL DEFAULT 0,
+        nmap_version    TEXT,
+        command_line    TEXT NOT NULL,
+        error           TEXT,
+        raw_xml         TEXT,
+        raw_xml_path    TEXT
+    ) STRICT;
+    CREATE INDEX scans_started_at ON scans (started_at DESC);
+    CREATE TABLE scan_hosts (
+        id              INTEGER PRIMARY KEY AUTOINCREMENT,
+        scan_id         INTEGER NOT NULL REFERENCES scans (id) ON DELETE CASCADE,
+        ip              TEXT,
+        ipv6            TEXT,
+        hostname        TEXT,
+        status          TEXT NOT NULL,
+        reason          TEXT,
+        mac             TEXT,
+        vendor          TEXT,
+        os_name         TEXT,
+        os_version      TEXT,
+        os_accuracy     INTEGER,
+        device_type     TEXT,
+        segment         TEXT,
+        open_port_count INTEGER NOT NULL DEFAULT 0,
+        last_seen       INTEGER NOT NULL,
+        os_matches_json TEXT NOT NULL DEFAULT '[]',
+        scripts_json    TEXT NOT NULL DEFAULT '[]',
+        trace_json      TEXT NOT NULL DEFAULT '[]'
+    ) STRICT;
+    CREATE INDEX scan_hosts_scan_ip ON scan_hosts (scan_id, ip);
+    CREATE INDEX scan_hosts_ip ON scan_hosts (ip);
+    CREATE TABLE scan_ports (
+        id           INTEGER PRIMARY KEY AUTOINCREMENT,
+        host_id      INTEGER NOT NULL REFERENCES scan_hosts (id) ON DELETE CASCADE,
+        port         INTEGER NOT NULL,
+        protocol     TEXT NOT NULL,
+        state        TEXT NOT NULL,
+        reason       TEXT,
+        service_name TEXT,
+        product      TEXT,
+        version      TEXT,
+        extra_info   TEXT,
+        tunnel       TEXT,
+        category     TEXT NOT NULL,
+        cpe_json     TEXT NOT NULL DEFAULT '[]',
+        scripts_json TEXT NOT NULL DEFAULT '[]'
+    ) STRICT;
+    CREATE INDEX scan_ports_host_port ON scan_ports (host_id, port);
+",
+    "
+    CREATE TABLE scan_profiles (
+        id           INTEGER PRIMARY KEY AUTOINCREMENT,
+        name         TEXT NOT NULL,
+        description  TEXT NOT NULL DEFAULT '',
+        options_json TEXT NOT NULL,
+        builtin      INTEGER NOT NULL DEFAULT 0,
+        created_at   INTEGER NOT NULL,
+        updated_at   INTEGER NOT NULL
+    ) STRICT;
+    CREATE TABLE scan_hops (
+        id       INTEGER PRIMARY KEY AUTOINCREMENT,
+        host_id  INTEGER NOT NULL REFERENCES scan_hosts (id) ON DELETE CASCADE,
+        ttl      INTEGER NOT NULL,
+        ip       TEXT NOT NULL,
+        hostname TEXT,
+        rtt_ms   REAL
+    ) STRICT;
+    CREATE INDEX scan_hops_host ON scan_hops (host_id, ttl);
+    CREATE TABLE scan_scripts (
+        id            INTEGER PRIMARY KEY AUTOINCREMENT,
+        host_id       INTEGER NOT NULL REFERENCES scan_hosts (id) ON DELETE CASCADE,
+        port_id       INTEGER REFERENCES scan_ports (id) ON DELETE CASCADE,
+        script_id     TEXT NOT NULL,
+        output        TEXT NOT NULL,
+        elements_json TEXT
+    ) STRICT;
+    CREATE INDEX scan_scripts_host ON scan_scripts (host_id);
+",
+    crate::services::iperf_store::MIGRATION,
+    crate::services::iperf_scheduler::MIGRATION,
+    crate::services::capture_store::MIGRATION,
+    crate::services::zabbix_service::MIGRATION,
+    crate::services::topology_service::MIGRATION,
+    crate::services::project_service::MIGRATION,
+    crate::services::reports_service::MIGRATION,
+];
+
+/// The project that always exists (id of migration 9).
+pub const DEFAULT_PROJECT: i64 = 1;
 
 /// Events kept; older ones are deleted when new ones arrive.
 pub const MAX_EVENTS: i64 = 2000;
@@ -51,6 +153,8 @@ pub struct ToolRecord {
 
 pub struct Storage {
     conn: Mutex<Connection>,
+    /// The project new scans, tests and captures belong to and lists show (prompt 011).
+    active_project: AtomicI64,
 }
 
 impl Storage {
@@ -71,10 +175,19 @@ impl Storage {
         migrate(&mut conn)?;
         Ok(Self {
             conn: Mutex::new(conn),
+            active_project: AtomicI64::new(DEFAULT_PROJECT),
         })
     }
 
-    fn conn(&self) -> MutexGuard<'_, Connection> {
+    pub fn active_project(&self) -> i64 {
+        self.active_project.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn set_active_project_unchecked(&self, id: i64) {
+        self.active_project.store(id, Ordering::Relaxed);
+    }
+
+    pub(crate) fn conn(&self) -> MutexGuard<'_, Connection> {
         // a panic while holding the lock leaves the connection usable
         self.conn
             .lock()

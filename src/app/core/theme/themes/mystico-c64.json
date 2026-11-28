@@ -13,6 +13,7 @@
     "--accent": "#b9e893",
     "--accent-text": "#2a2270",
     "--danger": "#ffa8b8",
+    "--proto-err": "#ffa8b8",
     "--ok": "#86c95c",
     "--row-selected": "#554ab2",
     "--splitter-bg": "#554ab2",

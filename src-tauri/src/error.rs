@@ -22,6 +22,18 @@ pub enum ErrorCode {
     /// The local database could not be read or written.
     Storage,
     Unsupported,
+    /// A server refused the credentials (Zabbix).
+    AuthFailed,
+    /// A server could not be reached, or answered with an HTTP error.
+    NetworkError,
+    /// The TLS connection failed (certificate, handshake).
+    TlsError,
+    /// The OS keychain could not store or read a secret.
+    KeychainError,
+    /// A server answered with an error of its own (Zabbix JSON-RPC).
+    RemoteError,
+    /// A report or export could not be produced (PDF, XML, font).
+    ExportFailed,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, thiserror::Error)]

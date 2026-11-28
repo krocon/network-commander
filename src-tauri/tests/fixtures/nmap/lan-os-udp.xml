@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE nmaprun>
+<!-- Shaped after Nmap 7.98 output of: nmap -sS -sU -sV -O -\-traceroute -\-script ssl-cert,smb-os-discovery -p T:443,4433,U:53 -oX - 192.168.1.0/30 (addresses and names made anonymous) -->
+<nmaprun scanner="nmap" args="nmap -sS -sU -sV -O --traceroute -p T:443,4433,U:53 -oX - 192.168.1.0/30" start="1795822400" startstr="Sat Nov 28 00:33:20 2026" version="7.98" xmloutputversion="1.05">
+<scaninfo type="syn" protocol="tcp" numservices="2" services="443,4433"/>
+<scaninfo type="udp" protocol="udp" numservices="1" services="53"/>
+<verbose level="0"/>
+<debugging level="0"/>
+<taskprogress task="SYN Stealth Scan" time="1795822402" percent="50.00" remaining="2" etc="1795822404"/>
+<host starttime="1795822400" endtime="1795822460"><status state="up" reason="arp-response" reason_ttl="0"/>
+<address addr="192.168.1.1" addrtype="ipv4"/>
+<address addr="AA:BB:CC:00:11:22" addrtype="mac" vendor="AVM GmbH"/>
+<hostnames>
+<hostname name="fritz.box" type="PTR"/>
+</hostnames>
+<ports><port protocol="tcp" portid="443"><state state="open" reason="syn-ack" reason_ttl="64"/><service name="https" product="AVM FRITZ!Box http config" tunnel="ssl" method="probed" conf="10"><cpe>cpe:/h:avm:fritz_box</cpe></service><script id="ssl-cert" output="Subject: commonName=fritz.box&#xa;Not valid after:  2038-01-15T23:59:59"><table key="subject">
+<elem key="commonName">fritz.box</elem>
+</table>
+<elem key="sig_algo">sha256WithRSAEncryption</elem>
+</script></port>
+<port protocol="tcp" portid="4433"><state state="open" reason="syn-ack" reason_ttl="64"/><service name="unknown" tunnel="ssl" method="table" conf="3"/></port>
+<port protocol="udp" portid="53"><state state="open|filtered" reason="no-response" reason_ttl="0"/><service name="domain" method="table" conf="3"/></port>
+</ports>
+<os><portused state="open" proto="tcp" portid="443"/>
+<osmatch name="Linux 4.15 - 5.19" accuracy="98" line="69748">
+<osclass type="router" vendor="Linux" osfamily="Linux" osgen="4.X" accuracy="98"><cpe>cpe:/o:linux:linux_kernel:4</cpe></osclass>
+<osclass type="router" vendor="Linux" osfamily="Linux" osgen="5.X" accuracy="98"><cpe>cpe:/o:linux:linux_kernel:5</cpe></osclass>
+</osmatch>
+<osmatch name="AVM FRITZ!Box (FritzOS 7)" accuracy="95" line="1234">
+<osclass type="WAP" vendor="AVM" osfamily="FritzOS" osgen="7.X" accuracy="95"><cpe>cpe:/o:avm:fritzos:7</cpe></osclass>
+</osmatch>
+</os>
+<hostscript><script id="smb-os-discovery" output="&#xa;  OS: FritzOS"/></hostscript>
+<trace>
+<hop ttl="1" ipaddr="192.168.1.1" rtt="0.52" host="fritz.box"/>
+</trace>
+<times srtt="520" rttvar="200" to="100000"/>
+</host>
+<host starttime="1795822500" endtime="1795822510"><status state="up" reason="echo-reply" reason_ttl="64"/>
+<address addr="fe80::1" addrtype="ipv6"/>
+<hostnames>
+</hostnames>
+<ports><extraports state="closed" count="2">
+<extrareasons reason="reset" count="2" proto="tcp" ports="443,4433"/>
+</extraports>
+</ports>
+</host>
+<host><status state="down" reason="no-response" reason_ttl="0"/>
+<address addr="192.168.1.3" addrtype="ipv4"/>
+</host>
+<runstats><finished time="1795822520" timestr="Sat Nov 28 00:35:20 2026" summary="Nmap done; 4 IP addresses (2 hosts up) scanned in 120.00 seconds" elapsed="120.00" exit="success"/><hosts up="2" down="2" total="4"/>
+</runstats>
+</nmaprun>

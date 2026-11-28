@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE nmaprun>
+<?xml-stylesheet href="file:///opt/homebrew/bin/../share/nmap/nmap.xsl" type="text/xsl"?>
+<!-- Nmap 7.98 scan initiated Sat Nov 28 00:32:31 2026 as: nmap -sT -sV -p 22,80,443,3689,5000,5432,7000,8182 -T4 -&#45;stats-every 1s -&#45;noninteractive -oX - 127.0.0.1 -->
+<nmaprun scanner="nmap" args="nmap -sT -sV -p 22,80,443,3689,5000,5432,7000,8182 -T4 -&#45;stats-every 1s -&#45;noninteractive -oX - 127.0.0.1" start="1795822351" startstr="Sat Nov 28 00:32:31 2026" version="7.98" xmloutputversion="1.05">
+<scaninfo type="connect" protocol="tcp" numservices="8" services="22,80,443,3689,5000,5432,7000,8182"/>
+<verbose level="0"/>
+<debugging level="0"/>
+<hosthint><status state="up" reason="unknown-response" reason_ttl="0"/>
+<address addr="127.0.0.1" addrtype="ipv4"/>
+<hostnames>
+</hostnames>
+</hosthint>
+<host starttime="1795822351" endtime="1795822377"><status state="up" reason="conn-refused" reason_ttl="0"/>
+<address addr="127.0.0.1" addrtype="ipv4"/>
+<hostnames>
+<hostname name="localhost" type="PTR"/>
+</hostnames>
+<ports><port protocol="tcp" portid="22"><state state="closed" reason="conn-refused" reason_ttl="0"/><service name="ssh" method="table" conf="3"/></port>
+<port protocol="tcp" portid="80"><state state="closed" reason="conn-refused" reason_ttl="0"/><service name="http" method="table" conf="3"/></port>
+<port protocol="tcp" portid="443"><state state="closed" reason="conn-refused" reason_ttl="0"/><service name="https" method="table" conf="3"/></port>
+<port protocol="tcp" portid="3689"><state state="open" reason="syn-ack" reason_ttl="0"/><service name="tcpwrapped" method="probed" conf="8"/></port>
+<port protocol="tcp" portid="5000"><state state="open" reason="syn-ack" reason_ttl="0"/><service name="rtsp" servicefp="SF-Port5000-TCP:V=7.98%I=7%D=11/28%Time=6B0A1316%P=arm-apple-darwin24.4.0%r(GetRequest,91,&quot;HTTP/1\.1\x20403\x20Forbidden\r\nContent-Length:\x200\r\nServer:\x20AirTunes/1005\.13\.5\r\nX-Apple-ProcessingTime:\x200\r\nX-Apple-RequestReceivedTimestamp:\x20660760678\r\n\r\n&quot;)%r(RTSPRequest,91,&quot;RTSP/1\.0\x20403\x20Forbidden\r\nContent-Length:\x200\r\nServer:\x20AirTunes/1005\.13\.5\r\nX-Apple-ProcessingTime:\x200\r\nX-Apple-RequestReceivedTimestamp:\x20660760687\r\n\r\n&quot;)%r(HTTPOptions,91,&quot;HTTP/1\.1\x20403\x20Forbidden\r\nContent-Length:\x200\r\nServer:\x20AirTunes/1005\.13\.5\r\nX-Apple-ProcessingTime:\x200\r\nX-Apple-RequestReceivedTimestamp:\x20660765688\r\n\r\n&quot;)%r(FourOhFourRequest,91,&quot;HTTP/1\.1\x20403\x20Forbidden\r\nContent-Length:\x200\r\nServer:\x20AirTunes/1005\.13\.5\r\nX-Apple-ProcessingTime:\x200\r\nX-Apple-RequestReceivedTimestamp:\x20660765691\r\n\r\n&quot;)%r(SIPOptions,91,&quot;RTSP/1\.0\x20403\x20Forbidden\r\nContent-Length:\x200\r\nServer:\x20AirTunes/1005\.13\.5\r\nX-Apple-ProcessingTime:\x200\r\nX-Apple-RequestReceivedTimestamp:\x20660765694\r\n\r\n&quot;);" method="probed" conf="10"/></port>
+<port protocol="tcp" portid="5432"><state state="open" reason="syn-ack" reason_ttl="0"/><service name="postgresql" product="PostgreSQL DB" version="9.6.0 or later" method="probed" conf="10"><cpe>cpe:/a:postgresql:postgresql</cpe></service></port>
+<port protocol="tcp" portid="7000"><state state="open" reason="syn-ack" reason_ttl="0"/><service name="rtsp" servicefp="SF-Port7000-TCP:V=7.98%I=7%D=11/28%Time=6B0A131B%P=arm-apple-darwin24.4.0%r(RTSPRequest,91,&quot;RTSP/1\.0\x20403\x20Forbidden\r\nContent-Length:\x200\r\nServer:\x20AirTunes/1005\.13\.5\r\nX-Apple-ProcessingTime:\x200\r\nX-Apple-RequestReceivedTimestamp:\x20660760666\r\n\r\n&quot;)%r(GetRequest,91,&quot;HTTP/1\.1\x20403\x20Forbidden\r\nContent-Length:\x200\r\nServer:\x20AirTunes/1005\.13\.5\r\nX-Apple-ProcessingTime:\x200\r\nX-Apple-RequestReceivedTimestamp:\x20660765672\r\n\r\n&quot;)%r(HTTPOptions,91,&quot;HTTP/1\.1\x20403\x20Forbidden\r\nContent-Length:\x200\r\nServer:\x20AirTunes/1005\.13\.5\r\nX-Apple-ProcessingTime:\x200\r\nX-Apple-RequestReceivedTimestamp:\x20660765676\r\n\r\n&quot;)%r(FourOhFourRequest,91,&quot;HTTP/1\.1\x20403\x20Forbidden\r\nContent-Length:\x200\r\nServer:\x20AirTunes/1005\.13\.5\r\nX-Apple-ProcessingTime:\x200\r\nX-Apple-RequestReceivedTimestamp:\x20660765678\r\n\r\n&quot;)%r(SIPOptions,91,&quot;RTSP/1\.0\x20403\x20Forbidden\r\nContent-Length:\x200\r\nServer:\x20AirTunes/1005\.13\.5\r\nX-Apple-ProcessingTime:\x200\r\nX-Apple-RequestReceivedTimestamp:\x20660765681\r\n\r\n&quot;);" method="probed" conf="10"/></port>
+<port protocol="tcp" portid="8182"><state state="closed" reason="conn-refused" reason_ttl="0"/><service name="vmware-fdm" method="table" conf="3"/></port>
+</ports>
+<times srtt="301" rttvar="551" to="100000"/>
+</host>
+<runstats><finished time="1795822377" timestr="Sat Nov 28 00:32:57 2026" summary="Nmap done at Sat Nov 28 00:32:57 2026; 1 IP address (1 host up) scanned in 25.68 seconds" elapsed="25.68" exit="success"/><hosts up="1" down="0" total="1"/>
+</runstats>
+</nmaprun>

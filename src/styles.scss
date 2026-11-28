@@ -36,6 +36,16 @@
   --chart-7: #f07f7f;
   --chart-8: #a7b3ff;
   --chart-grid: #2e343f;
+
+  /* Packet Analyzer: protocol colours (text on the table background). */
+  --proto-tcp: #8ab4f8;
+  --proto-udp: #6fd3bd;
+  --proto-dns: #c3a6ff;
+  --proto-http: #9ccc65;
+  --proto-tls: #e6b85c;
+  --proto-arp: #f2a3c8;
+  --proto-icmp: #7ec8e3;
+  --proto-err: #ff7b7b;
 }
 /* @end */
 
@@ -70,6 +80,15 @@
   --chart-7: #c0392b;
   --chart-8: #4f5bd5;
   --chart-grid: #d3d7dd;
+
+  --proto-tcp: #1f5fbf;
+  --proto-udp: #0b7360;
+  --proto-dns: #6a3fc4;
+  --proto-http: #3a7310;
+  --proto-tls: #845400;
+  --proto-arp: #a3306a;
+  --proto-icmp: #0b6a87;
+  --proto-err: #c21d1d;
 }
 /* @end */
 
@@ -115,6 +134,35 @@ html:root .ge-table-row-div .ge-table-col-div {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* Packet table: the protocol cell in its colour (class from the area model; text stays the protocol name). */
+html:root .ge-table-col-div.proto-tcp {
+  color: var(--proto-tcp);
+}
+html:root .ge-table-col-div.proto-udp {
+  color: var(--proto-udp);
+}
+html:root .ge-table-col-div.proto-dns {
+  color: var(--proto-dns);
+}
+html:root .ge-table-col-div.proto-http {
+  color: var(--proto-http);
+}
+html:root .ge-table-col-div.proto-tls {
+  color: var(--proto-tls);
+}
+html:root .ge-table-col-div.proto-arp {
+  color: var(--proto-arp);
+}
+html:root .ge-table-col-div.proto-icmp {
+  color: var(--proto-icmp);
+}
+html:root .ge-table-col-div.proto-err {
+  color: var(--proto-err);
+}
+html:root .ge-table-col-div.packet-marked {
+  font-weight: 700;
 }
 
 html,

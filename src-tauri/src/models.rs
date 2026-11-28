@@ -1,5 +1,13 @@
 //! DTOs shared with the frontend. `src/app/core/models/` mirrors them (camelCase on the wire).
 
+pub mod capture;
+pub mod iperf;
+pub mod project;
+pub mod reports;
+pub mod scanner;
+pub mod topology;
+pub mod zabbix;
+
 use serde::{Deserialize, Serialize};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -68,7 +76,19 @@ pub enum ProcessState {
     Failed,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+/// How far a running process is, as far as its tool tells (Nmap `<taskprogress>`, iPerf3 intervals).
+#[derive(Debug, Clone, Default, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProcessProgress {
+    /// 0–100; `None` when the tool reports only a stage.
+    pub percent: Option<f32>,
+    /// The current stage in the tool's words (`Connect Scan`, `Service scan` …).
+    pub message: Option<String>,
+    /// Estimated seconds left.
+    pub eta_secs: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProcessInfo {
     pub id: u64,
@@ -84,6 +104,7 @@ pub struct ProcessInfo {
     pub started_at: i64,
     pub ended_at: Option<i64>,
     pub error: Option<String>,
+    pub progress: Option<ProcessProgress>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

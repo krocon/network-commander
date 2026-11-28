@@ -1,3 +1,4 @@
+import { NAV_ITEMS } from './core/navigation/nav-items';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, withComponentInputBinding } from '@angular/router';
 import { FakeBackendApi, appEvent, tool } from '../testing/fake-backend-api';
@@ -65,7 +66,7 @@ describe('App', () => {
       'Tools & Integrations',
       'Settings',
     ]);
-    expect(links.filter((a) => a.querySelector('.phase')).length).toBe(6);
+    expect(links.filter((a) => a.querySelector('.phase')).length).toBe(0);
     await vi.waitFor(() => expect(el.querySelector('app-dashboard-page')).not.toBeNull());
     expect(el.querySelector('a.active .label')?.textContent).toBe('Dashboard');
   });
@@ -81,16 +82,25 @@ describe('App', () => {
     await vi.waitFor(() => expect(el.querySelectorAll('app-dashboard-page .tile').length).toBe(3));
   });
 
-  it('a module that is not implemented says so and shows its tool', async () => {
+  it('every module of the navigation has its page', async () => {
+    await create();
+    press('7', 'Digit7');
+    await vi.waitFor(() => expect(el.querySelector('app-reports-page')).not.toBeNull());
+    expect(el.querySelector('app-module-status-page')).toBeNull();
+    expect(NAV_ITEMS.every((item) => item.ready)).toBe(true);
+  });
+
+  it('opens the network scanner, which asks for the authorization before a scan', async () => {
     await create();
     press('3', 'Digit3');
-    await vi.waitFor(() => expect(el.querySelector('app-module-status-page')).not.toBeNull());
-    const page = el.querySelector('app-module-status-page');
-    expect(page?.querySelector('h1')?.textContent).toBe('Network Scanner');
-    expect(page?.querySelector('[role=status]')?.textContent).toContain(
-      'Noch nicht umgesetzt – geplant für Phase 2',
+    await vi.waitFor(() => expect(el.querySelector('app-network-scanner-page')).not.toBeNull());
+    const page = el.querySelector('app-network-scanner-page')!;
+    await vi.waitFor(() => expect(api.commands).toContain('scanner_list 200 0'));
+    const start = [...page.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('Scan starten'),
     );
-    await vi.waitFor(() => expect(page?.textContent).toContain('Nmap 1.2.3 ist installiert'));
+    expect(start?.disabled).toBe(true);
+    expect(page.textContent).toContain('Noch kein Scan gespeichert');
   });
 
   it('opens the process panel by key and remembers it', async () => {
@@ -139,7 +149,7 @@ describe('App', () => {
     );
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     await vi.waitFor(() =>
-      expect(el.querySelector('app-module-status-page h1')?.textContent).toBe('Speed Test'),
+      expect(el.querySelector('app-speed-test-page h1')?.textContent).toBe('Speed Test'),
     );
   });
 

@@ -6,7 +6,8 @@
 
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::models::{
-    now_ms, OutputLine, OutputSnapshot, OutputStream, ProcessInfo, ProcessOutput, ProcessState,
+    now_ms, OutputLine, OutputSnapshot, OutputStream, ProcessInfo, ProcessOutput, ProcessProgress,
+    ProcessState,
 };
 use crate::services::Notifier;
 use std::collections::{BTreeMap, VecDeque};
@@ -17,7 +18,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncRead, BufReader};
 use tokio::process::Command;
-use tokio::sync::{oneshot, watch};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio::time::Instant;
 
 /// Output lines kept per process; older ones are dropped and counted.
@@ -32,18 +33,29 @@ pub const MAX_FINISHED: usize = 100;
 const BATCH_LINES: usize = 256;
 /// A started batch is sent after this time at the latest.
 const BATCH_DELAY: Duration = Duration::from_millis(50);
+/// A line passed to an observer is cut here (larger than for display: XML of a script result).
+pub const MAX_OBSERVED_LINE_BYTES: usize = 1024 * 1024;
+
+/// Receives every output line of an observed process, uncut up to [`MAX_OBSERVED_LINE_BYTES`].
+/// The channel closes once both pipes are read to their end.
+pub type Observer = mpsc::UnboundedSender<OutputLine>;
 
 /// What to run. `program` is the executable itself, `args` are passed as they are.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ProcessSpec {
     pub tool: String,
     pub label: String,
     pub program: PathBuf,
     pub args: Vec<String>,
+    /// Environment variables set for the process (e.g. `LC_ALL=C` for parsable output).
+    pub env: Vec<(String, String)>,
+    /// Stdout only goes to the observer: not kept, not sent to the process panel (large machine
+    /// output such as TShark fields). Stderr is kept as usual.
+    pub observe_only: bool,
 }
 
 impl ProcessSpec {
-    fn command_line(&self) -> String {
+    pub fn command_line(&self) -> String {
         let mut line = self.program.display().to_string();
         for arg in &self.args {
             line.push(' ');
@@ -60,7 +72,7 @@ impl ProcessSpec {
 }
 
 /// A finished process with its output, for short runs (`--version`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Captured {
     pub info: ProcessInfo,
     pub stdout: String,
@@ -105,6 +117,8 @@ struct Entry {
     /// Becomes `true` when the process has ended and all its output is read.
     done: watch::Receiver<bool>,
     kept: Kept,
+    /// The app asked it to end (an interrupt); ending by itself then counts as stopped.
+    stop_requested: bool,
 }
 
 struct Inner {
@@ -138,6 +152,11 @@ impl Inner {
             let Some(entry) = entries.get_mut(&id) else {
                 return;
             };
+            let state = if entry.stop_requested && state == ProcessState::Exited {
+                ProcessState::Stopped
+            } else {
+                state
+            };
             entry.info.state = state;
             entry.info.exit_code = exit_code;
             entry.info.error = error;
@@ -167,6 +186,16 @@ impl ProcessManager {
 
     /// Starts a process. Must be called inside the Tokio runtime.
     pub fn spawn(&self, spec: ProcessSpec) -> AppResult<ProcessInfo> {
+        self.spawn_observed(spec, None)
+    }
+
+    /// Starts a process whose output lines also go to `observer` (a service that parses them),
+    /// while they are kept and shown as usual. A restart is not observed.
+    pub fn spawn_observed(
+        &self,
+        spec: ProcessSpec,
+        observer: Option<Observer>,
+    ) -> AppResult<ProcessInfo> {
         if !spec.program.is_absolute() {
             return Err(
                 AppError::invalid("the program needs an absolute path").with_path(&spec.program)
@@ -178,6 +207,7 @@ impl ProcessManager {
         let mut command = Command::new(&spec.program);
         command
             .args(&spec.args)
+            .envs(spec.env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
@@ -193,6 +223,7 @@ impl ProcessManager {
         })?;
 
         let id = self.inner.next_id.fetch_add(1, Ordering::Relaxed);
+        let spec_quiet = spec.observe_only && observer.is_some();
         let info = ProcessInfo {
             id,
             tool: spec.tool.clone(),
@@ -204,6 +235,7 @@ impl ProcessManager {
             started_at: now_ms(),
             ended_at: None,
             error: None,
+            progress: None,
         };
         let (kill_tx, kill_rx) = oneshot::channel();
         let (done_tx, done_rx) = watch::channel(false);
@@ -219,16 +251,35 @@ impl ProcessManager {
                     kill: Some(kill_tx),
                     done: done_rx,
                     kept: Kept::default(),
+                    stop_requested: false,
                 },
             );
             prune_finished(&mut entries);
         }
         self.inner.notifier.process_state(&info);
 
-        let out_task =
-            stdout.map(|s| tokio::spawn(pump(self.inner.clone(), id, OutputStream::Stdout, s)));
-        let err_task =
-            stderr.map(|s| tokio::spawn(pump(self.inner.clone(), id, OutputStream::Stderr, s)));
+        let quiet = spec_quiet;
+        let out_task = stdout.map(|s| {
+            tokio::spawn(pump(
+                self.inner.clone(),
+                id,
+                OutputStream::Stdout,
+                s,
+                observer.clone(),
+                quiet,
+            ))
+        });
+        let err_task = stderr.map(|s| {
+            tokio::spawn(pump(
+                self.inner.clone(),
+                id,
+                OutputStream::Stderr,
+                s,
+                observer.clone(),
+                false,
+            ))
+        });
+        drop(observer);
         let inner = self.inner.clone();
         tokio::spawn(async move {
             let (stopped, status) = tokio::select! {
@@ -266,6 +317,21 @@ impl ProcessManager {
         Ok(info)
     }
 
+    /// Sets how far a running process is and announces it with its state.
+    pub fn set_progress(&self, id: u64, progress: Option<ProcessProgress>) -> AppResult<()> {
+        let info = {
+            let mut entries = self.inner.entries();
+            let entry = entries.get_mut(&id).ok_or_else(|| unknown(id))?;
+            if entry.info.state != ProcessState::Running || entry.info.progress == progress {
+                return Ok(());
+            }
+            entry.info.progress = progress;
+            entry.info.clone()
+        };
+        self.inner.notifier.process_state(&info);
+        Ok(())
+    }
+
     /// Asks a running process to end. Stopping a finished process is not an error.
     pub fn stop(&self, id: u64) -> AppResult<()> {
         let kill = {
@@ -277,6 +343,33 @@ impl ProcessManager {
             let _ = kill.send(());
         }
         Ok(())
+    }
+
+    /// Asks a process to end cleanly (`SIGINT` on Unix, so TShark finishes its file), and kills
+    /// it when it has not ended after `grace`. On Windows it is stopped at once.
+    pub async fn stop_gracefully(&self, id: u64, grace: Duration) -> AppResult<ProcessInfo> {
+        let pid = {
+            let mut entries = self.inner.entries();
+            let entry = entries.get_mut(&id).ok_or_else(|| unknown(id))?;
+            if entry.info.state != ProcessState::Running {
+                return Ok(entry.info.clone());
+            }
+            entry.stop_requested = true;
+            entry.info.pid
+        };
+        #[cfg(unix)]
+        if let Some(pid) = pid.and_then(|p| i32::try_from(p).ok()) {
+            use nix::sys::signal::{kill, Signal};
+            use nix::unistd::Pid;
+            let _ = kill(Pid::from_raw(pid), Signal::SIGINT);
+            if let Ok(info) = tokio::time::timeout(grace, self.wait(id)).await {
+                return info;
+            }
+        }
+        #[cfg(not(unix))]
+        let _ = (pid, grace);
+        self.stop(id)?;
+        self.wait(id).await
     }
 
     /// Waits until the process has ended and its output is complete.
@@ -403,19 +496,39 @@ fn prune_finished(entries: &mut BTreeMap<u64, Entry>) {
 
 /// Bytes of one line as text: invalid UTF-8 is replaced, the line end removed, the length cut.
 fn line_text(bytes: &[u8]) -> String {
+    cut_line(bytes, MAX_LINE_BYTES)
+}
+
+fn cut_line(bytes: &[u8], max: usize) -> String {
     let mut end = bytes.len();
     while end > 0 && (bytes[end - 1] == b'\n' || bytes[end - 1] == b'\r') {
         end -= 1;
     }
-    let mut text = String::from_utf8_lossy(&bytes[..end.min(MAX_LINE_BYTES)]).into_owned();
-    if end > MAX_LINE_BYTES {
+    let mut text = String::from_utf8_lossy(&bytes[..end.min(max)]).into_owned();
+    if end > max {
         text.push('…');
     }
     text
 }
 
 /// Reads a pipe to its end and passes the lines on in batches.
-async fn pump<R: AsyncRead + Unpin>(inner: Arc<Inner>, id: u64, stream: OutputStream, pipe: R) {
+async fn pump<R: AsyncRead + Unpin>(
+    inner: Arc<Inner>,
+    id: u64,
+    stream: OutputStream,
+    pipe: R,
+    observer: Option<Observer>,
+    quiet: bool,
+) {
+    let observe = |bytes: &[u8]| {
+        if let Some(observer) = &observer {
+            // a receiver that is gone only stops the observing, not the process
+            let _ = observer.send(OutputLine {
+                stream,
+                text: cut_line(bytes, MAX_OBSERVED_LINE_BYTES),
+            });
+        }
+    };
     let mut reader = BufReader::new(pipe);
     // survives a timeout below: `read_until` keeps what it read so far in here
     let mut line = Vec::new();
@@ -438,6 +551,11 @@ async fn pump<R: AsyncRead + Unpin>(inner: Arc<Inner>, id: u64, stream: OutputSt
         match read {
             Ok(0) | Err(_) => break,
             Ok(_) => {
+                observe(&line);
+                if quiet {
+                    line.clear();
+                    continue;
+                }
                 // without a line end this is the rest before the end of the pipe
                 batch.push(OutputLine {
                     stream,
@@ -454,6 +572,9 @@ async fn pump<R: AsyncRead + Unpin>(inner: Arc<Inner>, id: u64, stream: OutputSt
         }
     }
     if !line.is_empty() {
+        observe(&line);
+    }
+    if !line.is_empty() && !quiet {
         batch.push(OutputLine {
             stream,
             text: line_text(&line),
@@ -479,6 +600,7 @@ mod tests {
             label: "x".into(),
             program: PathBuf::from("/usr/bin/nmap"),
             args: vec!["-p".into(), "1-10".into(), "a b".into(), String::new()],
+            ..Default::default()
         };
         assert_eq!(spec.command_line(), "/usr/bin/nmap -p 1-10 \"a b\" \"\"");
     }
@@ -514,6 +636,7 @@ mod tests {
             label: "l".into(),
             program: PathBuf::from("nmap"),
             args: vec![],
+            ..Default::default()
         };
         assert_eq!(
             manager.spawn(relative).unwrap_err().code,
@@ -532,6 +655,7 @@ mod tests {
                 label: "shell".into(),
                 program: PathBuf::from("/bin/sh"),
                 args: vec!["-c".into(), script.into()],
+                ..Default::default()
             }
         }
 
@@ -577,6 +701,7 @@ mod tests {
                 label: "echo".into(),
                 program: PathBuf::from("/bin/echo"),
                 args: vec!["$(id); `id` && id".into()],
+                ..Default::default()
             };
             let captured = manager
                 .run_capture(spec, Duration::from_secs(30))
@@ -593,6 +718,7 @@ mod tests {
                 label: "none".into(),
                 program: PathBuf::from("/nonexistent/network-commander-test"),
                 args: vec![],
+                ..Default::default()
             };
             assert_eq!(manager.spawn(spec).unwrap_err().code, ErrorCode::NotFound);
         }
@@ -636,6 +762,155 @@ mod tests {
                 .unwrap_err();
             assert_eq!(error.code, ErrorCode::ProcessFailed);
             assert_eq!(manager.list()[0].state, ProcessState::Stopped);
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn an_observer_sees_every_line_and_progress_is_announced() {
+            let (manager, recorder) = manager();
+            let (tx, mut rx) = mpsc::unbounded_channel();
+            let info = manager
+                .spawn_observed(sh("echo a; echo b >&2; exec sleep 600"), Some(tx))
+                .unwrap();
+            let mut seen = Vec::new();
+            while seen.len() < 2 {
+                seen.push(rx.recv().await.unwrap().text);
+            }
+            seen.sort();
+            assert_eq!(seen, ["a", "b"]);
+            let progress = ProcessProgress {
+                percent: Some(50.0),
+                message: Some("half".into()),
+                eta_secs: None,
+            };
+            manager
+                .set_progress(info.id, Some(progress.clone()))
+                .unwrap();
+            assert_eq!(manager.get(info.id).unwrap().progress, Some(progress));
+            manager.stop(info.id).unwrap();
+            manager.wait(info.id).await.unwrap();
+            assert!(
+                rx.recv().await.is_none(),
+                "the channel closes with the pipes"
+            );
+            let last_running = recorder
+                .states
+                .lock()
+                .unwrap()
+                .iter()
+                .rev()
+                .find(|s| s.state == ProcessState::Running)
+                .cloned()
+                .unwrap();
+            assert!(last_running.progress.is_some());
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn a_graceful_stop_lets_the_process_finish_its_work() {
+            let (manager, _) = manager();
+            let spec =
+                sh("trap 'echo finished; exit 0' INT; echo up; while true; do sleep 0.05; done");
+            let info = manager.spawn(spec).unwrap();
+            // wait until the trap is set
+            for _ in 0..500 {
+                if manager
+                    .output(info.id)
+                    .unwrap()
+                    .lines
+                    .iter()
+                    .any(|l| l.text == "up")
+                {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            let ended = manager
+                .stop_gracefully(info.id, Duration::from_secs(5))
+                .await
+                .unwrap();
+            assert_eq!(ended.state, ProcessState::Stopped);
+            assert!(manager
+                .output(info.id)
+                .unwrap()
+                .lines
+                .iter()
+                .any(|l| l.text == "finished"));
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn observe_only_keeps_stdout_out_of_the_panel_and_sets_env() {
+            let (manager, recorder) = manager();
+            let (tx, mut rx) = mpsc::unbounded_channel();
+            let spec = ProcessSpec {
+                env: vec![("NC_TEST".into(), "ja".into())],
+                observe_only: true,
+                ..sh("echo $NC_TEST; echo err >&2")
+            };
+            let info = manager.spawn_observed(spec, Some(tx)).unwrap();
+            let mut seen = Vec::new();
+            while let Some(line) = rx.recv().await {
+                seen.push(line.text);
+            }
+            manager.wait(info.id).await.unwrap();
+            seen.sort();
+            assert_eq!(seen, ["err", "ja"]);
+            let shown: Vec<String> = recorder
+                .outputs
+                .lock()
+                .unwrap()
+                .iter()
+                .flat_map(|o| o.lines.iter().map(|l| l.text.clone()))
+                .collect();
+            assert_eq!(shown, ["err"]);
+        }
+
+        /// Prompt 013: four chatty processes at once (like capture + scan + iPerf3 + a tool
+        /// check), then the app closes: every child must be gone.
+        #[tokio::test(flavor = "multi_thread")]
+        #[ignore]
+        async fn measure_parallel_processes() {
+            use std::time::Instant;
+            let (manager, recorder) = manager();
+            let t = Instant::now();
+            let ids: Vec<u64> = (0..4)
+                .map(|i| {
+                    manager
+                        .spawn(sh(&format!(
+                            "i=0; while [ $i -lt 20000 ]; do echo line-{i}-$i; i=$((i+1)); done; exec sleep 600"
+                        )))
+                        .unwrap()
+                        .id
+                })
+                .collect();
+            let pids: Vec<u32> = ids
+                .iter()
+                .filter_map(|id| manager.get(*id).ok().and_then(|i| i.pid))
+                .collect();
+            // wait until all output is in (the scripts then sleep)
+            loop {
+                let done = ids.iter().all(|id| {
+                    manager
+                        .output(*id)
+                        .is_ok_and(|o| o.lines.iter().any(|l| l.text.ends_with("-19999")))
+                });
+                if done || t.elapsed().as_secs() > 60 {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+            }
+            println!("4 × 20000 lines: {:?}", t.elapsed());
+            let batches = recorder.outputs.lock().unwrap().len();
+            println!("output events sent: {batches} (batched)");
+            let t = Instant::now();
+            manager.shutdown();
+            for id in &ids {
+                let _ = manager.wait(*id).await;
+            }
+            println!("shutdown of 4 processes: {:?}", t.elapsed());
+            for pid in pids {
+                let alive =
+                    nix::sys::signal::kill(nix::unistd::Pid::from_raw(pid as i32), None).is_ok();
+                assert!(!alive, "process {pid} survived the shutdown");
+            }
         }
 
         #[tokio::test(flavor = "multi_thread")]

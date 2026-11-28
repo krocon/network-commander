@@ -1,0 +1,12 @@
+1. en0 (Wi-Fi)
+2. ap1
+3. awdl0
+4. llw0
+5. utun0
+6. lo0 (Loopback)
+7. anpi0
+8. bridge0 (Thunderbolt Bridge)
+9. en5 (USB 10/100/1000 LAN)
+10. ciscodump (Cisco remote capture)
+11. randpkt (Random packet generator)
+12. sshdump (SSH remote capture)

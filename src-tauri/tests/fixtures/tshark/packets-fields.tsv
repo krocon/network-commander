@@ -1,0 +1,4 @@
+1	0.000000000	1795826000.123456000	192.168.1.20		3c:22:fb:00:00:01	93.184.216.34		00:11:22:33:44:55	TCP	78	52345 → 443 [SYN] Seq=0 Win=65535 Len=0 MSS=1460	··········S·	52345		443		0	eth:ethertype:ip:tcp		
+2	0.020100000	1795826000.143556000		fe80::1	3c:22:fb:00:00:01		ff02::fb	33:33:00:00:00:fb	MDNS	110	Standard query 0x0000 PTR _airplay._tcp.local, "QM" question			5353		5353		eth:ethertype:ipv6:udp:mdns		
+3	0.031000000	1795826000.154456000			3c:22:fb:00:00:01			ff:ff:ff:ff:ff:ff	ARP	42	Who has 192.168.1.1? Tell 192.168.1.20							eth:ethertype:arp	192.168.1.20	192.168.1.1
+4	0.040000000	1795826000.163456000	192.168.1.20		3c:22:fb:00:00:01	1.1.1.1		00:11:22:33:44:55	DNS	75	Standard query 0x1a2b A evil.example <script>alert(1)</script>			61000		53		eth:ethertype:ip:udp:dns		
