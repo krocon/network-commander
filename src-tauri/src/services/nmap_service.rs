@@ -1572,12 +1572,16 @@ mod tests {
                 .join(format!("{}.xml.part", started.id))
                 .exists());
 
+            // The scan's own updates carry the progress. The process states may not: the fake
+            // Nmap can end before the scan reads the line, and `set_progress` ignores a finished
+            // process (that is right, but made this test flaky on slow CI runners).
             let progress_seen = recorder
-                .states
+                .module_events
                 .lock()
                 .unwrap()
                 .iter()
-                .any(|s| s.progress.as_ref().and_then(|p| p.percent) == Some(40.0));
+                .filter(|(name, _)| *name == EVENT_SCANNER_UPDATED)
+                .any(|(_, summary)| summary["progress"]["percent"].as_f64() == Some(40.0));
             assert!(progress_seen);
             let updates = recorder
                 .module_events

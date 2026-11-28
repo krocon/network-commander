@@ -23,6 +23,17 @@ if (!onlyWeb) {
     program: 'cargo',
     args: ['test', '--manifest-path', 'src-tauri/Cargo.toml', '--', '--test-threads=8'],
     failed: (out) => [...out.matchAll(/^test (\S+) \.\.\. FAILED$/gm)].map((m) => m[1]),
+    // the panic messages of the failed tests, so a race on CI can be read from the log
+    details: (out) => {
+      const from = out.indexOf('\nfailures:\n');
+      if (from < 0) return null;
+      const to = out.indexOf('\ntest result:', from);
+      return out
+        .slice(from + 1, to < 0 ? undefined : to)
+        .split('\n')
+        .slice(0, 80)
+        .join('\n');
+    },
   });
 }
 if (!onlyRust) {
@@ -52,7 +63,9 @@ for (let run = 1; run <= runs; run++) {
       failures.set(`${suite.name}: ${n}`, (failures.get(`${suite.name}: ${n}`) ?? 0) + 1);
     const secs = ((Date.now() - started) / 1000).toFixed(1);
     console.log(`run ${run}/${runs} ${suite.name}: ${ok ? 'ok' : 'FAILED'} (${secs} s)`);
-    if (!ok && names.length === 0) console.log(out.split('\n').slice(-30).join('\n'));
+    const details = ok ? null : suite.details?.(out);
+    if (details) console.log(details);
+    else if (!ok && names.length === 0) console.log(out.split('\n').slice(-30).join('\n'));
   }
 }
 
