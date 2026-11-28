@@ -455,7 +455,7 @@ impl LanService {
 
     /// Scans the ports of `spec` on a device of the list (no other address: the port scan is for
     /// the devices of the own network). The open ports found go into the device as well.
-    pub fn port_scan_start(&self, ip: &str, spec: &PortScanSpec) -> AppResult<PortScanState> {
+    pub async fn port_scan_start(&self, ip: &str, spec: &PortScanSpec) -> AppResult<PortScanState> {
         let ip: Ipv4Addr = ip
             .trim()
             .parse()
@@ -467,21 +467,24 @@ impl LanService {
         }
         let (ports, label) = portscan::ports_of(spec)?;
         let inner = self.inner.clone();
-        Ok(self.ports.start(ip, ports, label, move |found| {
-            {
-                let mut scan = inner.lock();
-                let Some(device) = scan.v4.get_mut(&ip) else {
-                    return;
-                };
-                let mut all = device.open_ports.clone().unwrap_or_default();
-                all.extend(found);
-                all.sort_unstable();
-                all.dedup();
-                device.open_ports = Some(all);
-                scan.dirty = true;
-            }
-            inner.emit();
-        }))
+        Ok(self
+            .ports
+            .start(ip, ports, label, move |found| {
+                {
+                    let mut scan = inner.lock();
+                    let Some(device) = scan.v4.get_mut(&ip) else {
+                        return;
+                    };
+                    let mut all = device.open_ports.clone().unwrap_or_default();
+                    all.extend(found);
+                    all.sort_unstable();
+                    all.dedup();
+                    device.open_ports = Some(all);
+                    scan.dirty = true;
+                }
+                inner.emit();
+            })
+            .await)
     }
 
     pub fn port_scan_stop(&self) -> PortScanState {
@@ -966,6 +969,38 @@ mod tests {
         assert_eq!(events.len(), 2);
         assert_eq!(events[0].0, EVENT_STATE);
         assert_eq!(events[0].1["phase"], "idle");
+    }
+
+    #[tokio::test]
+    async fn port_scans_a_device_of_the_list_and_keeps_its_open_ports() {
+        let listener = tokio::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0))
+            .await
+            .unwrap();
+        let open = listener.local_addr().unwrap().port();
+        let service = LanService::new(Arc::new(Recorder::default()));
+        let spec = PortScanSpec::List {
+            list: open.to_string(),
+        };
+        let error = service
+            .port_scan_start("127.0.0.1", &spec)
+            .await
+            .unwrap_err();
+        assert_eq!(error.code, ErrorCode::InvalidInput);
+
+        service.inner.lock().device(Ipv4Addr::LOCALHOST);
+        let started = service.port_scan_start("127.0.0.1", &spec).await.unwrap();
+        assert!(started.running && started.total == 1);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        let ports = loop {
+            let ports = service.state().devices[0].open_ports.clone();
+            if ports.is_some() || Instant::now() > deadline {
+                break ports;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        };
+        assert_eq!(ports, Some(vec![open]));
+        assert!(!service.port_scan_state().running);
+        drop(listener);
     }
 
     #[tokio::test]

@@ -137,7 +137,9 @@ impl PortScanner {
     }
 
     /// Scans `ports` of `ip`; `finished` gets the open ports when all were tried.
-    pub fn start(
+    /// Async so that it can only be called on the runtime: it spawns the scan there (a sync
+    /// Tauri command runs on the main thread, where `tokio::spawn` panics).
+    pub async fn start(
         &self,
         ip: Ipv4Addr,
         ports: Vec<u16>,
@@ -296,14 +298,16 @@ mod tests {
         let recorder = Arc::new(Recorder::default());
         let scanner = PortScanner::new(recorder.clone());
         let (tx, rx) = tokio::sync::oneshot::channel();
-        let first = scanner.start(
-            Ipv4Addr::LOCALHOST,
-            vec![open, closed_port],
-            "test".into(),
-            move |found| {
-                let _ = tx.send(found);
-            },
-        );
+        let first = scanner
+            .start(
+                Ipv4Addr::LOCALHOST,
+                vec![open, closed_port],
+                "test".into(),
+                move |found| {
+                    let _ = tx.send(found);
+                },
+            )
+            .await;
         assert!(first.running && first.total == 2);
         let found = rx.await.unwrap();
         assert_eq!(found, [open]);
@@ -320,7 +324,9 @@ mod tests {
         let scanner = PortScanner::new(Arc::new(Recorder::default()));
         // a documentation address: the connects hang until the time limit
         let ip = Ipv4Addr::new(192, 0, 2, 1);
-        scanner.start(ip, (1..=2000).collect(), "x".into(), |_| {});
+        scanner
+            .start(ip, (1..=2000).collect(), "x".into(), |_| {})
+            .await;
         let state = scanner.stop();
         assert!(!state.running && state.stopped);
         // a second stop changes nothing
@@ -338,14 +344,16 @@ mod tests {
         let scanner = PortScanner::new(Arc::new(Recorder::default()));
         let (tx, rx) = tokio::sync::oneshot::channel();
         let started = std::time::Instant::now();
-        scanner.start(
-            ip.parse().unwrap(),
-            (1..=u16::MAX).collect(),
-            "all".into(),
-            move |found| {
-                let _ = tx.send(found);
-            },
-        );
+        scanner
+            .start(
+                ip.parse().unwrap(),
+                (1..=u16::MAX).collect(),
+                "all".into(),
+                move |found| {
+                    let _ = tx.send(found);
+                },
+            )
+            .await;
         let found = rx.await.unwrap();
         println!("{ip}: {found:?} in {:?}", started.elapsed());
     }

@@ -33,14 +33,15 @@ pub fn lan_scan_state(state: State<'_, AppState>) -> LanScanState {
     state.lan.state()
 }
 
-/// Scans the ports of `spec` on the device `ip` (a device of the list).
+/// Scans the ports of `spec` on the device `ip` (a device of the list). Async: the scan is
+/// spawned on the runtime, which a sync command (main thread) does not have.
 #[tauri::command]
-pub fn lan_port_scan_start(
+pub async fn lan_port_scan_start(
     state: State<'_, AppState>,
     ip: String,
     spec: PortScanSpec,
 ) -> AppResult<PortScanState> {
-    state.lan.port_scan_start(&ip, &spec)
+    state.lan.port_scan_start(&ip, &spec).await
 }
 
 #[tauri::command]
