@@ -53,7 +53,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     action: 'GO_2',
     summary: 'Pakete mitschneiden und Protokolle analysieren mit TShark.',
     phase: 4,
-    ready: false,
+    ready: true,
     tools: ['tshark'],
   },
   {
@@ -64,7 +64,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     action: 'GO_3',
     summary: 'Geräte, offene Ports und Dienste finden mit Nmap.',
     phase: 2,
-    ready: false,
+    ready: true,
     tools: ['nmap'],
   },
   {
@@ -75,7 +75,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     action: 'GO_4',
     summary: 'Hosts, Messwerte und Alarme eines Zabbix-Servers.',
     phase: 5,
-    ready: false,
+    ready: true,
     tools: [],
     zabbix: true,
   },
@@ -87,7 +87,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     action: 'GO_5',
     summary: 'Durchsatz, Jitter und Paketverlust messen mit iPerf3.',
     phase: 3,
-    ready: false,
+    ready: true,
     tools: ['iperf3'],
   },
   {
@@ -98,7 +98,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     action: 'GO_6',
     summary: 'Geräte und belegte Verbindungen aus Nmap und Zabbix als Graph.',
     phase: 6,
-    ready: false,
+    ready: true,
     tools: ['nmap'],
     zabbix: true,
   },
@@ -110,7 +110,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     action: 'GO_7',
     summary: 'Gespeicherte Scans, Messungen und Mitschnitte vergleichen und exportieren.',
     phase: 7,
-    ready: false,
+    ready: true,
     tools: [],
   },
   {

@@ -20,6 +20,7 @@ export const ACTIONS = {
   GO_7: 'Reports & History',
   GO_8: 'Tools & Integrations',
   GO_9: 'Settings',
+  SCANNER_START: 'Network Scanner: Scan starten',
 } as const;
 
 export type ActionId = keyof typeof ACTIONS;

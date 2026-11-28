@@ -21,4 +21,5 @@ export const KEYMAP: Readonly<Record<ActionId, string>> = {
   GO_7: 'Mod+7',
   GO_8: 'Mod+8',
   GO_9: 'Mod+9',
+  SCANNER_START: 'Mod+Shift+S',
 };

@@ -1,0 +1,4 @@
+1. \Device\NPF_{3B1F7C55-9E21-4E5C-9F9A-1D2E3F405060} (Ethernet)
+2. \Device\NPF_{8A7B6C5D-4E3F-2A1B-0C9D-8E7F6A5B4C3D} (WLAN)
+3. \Device\NPF_Loopback (Adapter for loopback traffic capture)
+4. etwdump (Event Tracing for Windows (ETW) reader)

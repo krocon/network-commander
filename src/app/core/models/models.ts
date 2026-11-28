@@ -18,6 +18,14 @@ export interface ToolStatus {
 
 export type ProcessState = 'running' | 'exited' | 'stopped' | 'failed';
 
+/** How far a running process is, as far as its tool tells. */
+export interface ProcessProgress {
+  /** 0–100; `null` when the tool reports only a stage. */
+  percent: number | null;
+  message: string | null;
+  etaSecs: number | null;
+}
+
 export interface ProcessInfo {
   id: number;
   tool: string;
@@ -30,6 +38,7 @@ export interface ProcessInfo {
   startedAt: number;
   endedAt: number | null;
   error: string | null;
+  progress: ProcessProgress | null;
 }
 
 export interface OutputLine {

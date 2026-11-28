@@ -10,10 +10,19 @@ pub mod models;
 pub mod services;
 
 use crate::models::{AppEvent, ProcessInfo, ProcessOutput};
+use crate::services::dashboard_service::DashboardService;
 use crate::services::event_log::EventLog;
+use crate::services::iperf_scheduler::Automation;
+use crate::services::iperf_service::IperfService;
+use crate::services::nmap_service::ScannerService;
 use crate::services::process_manager::ProcessManager;
+use crate::services::reports_service::ReportsService;
+use crate::services::secrets::KeyringSecretStore;
 use crate::services::storage_service::Storage;
 use crate::services::tool_service::ToolService;
+use crate::services::topology_service::TopologyService;
+use crate::services::tshark_service::CaptureService;
+use crate::services::zabbix_service::ZabbixService;
 use crate::services::Notifier;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -36,6 +45,14 @@ pub struct AppState {
     pub processes: ProcessManager,
     pub tools: ToolService,
     pub events: EventLog,
+    pub scanner: ScannerService,
+    pub iperf: IperfService,
+    pub automation: Automation,
+    pub capture: CaptureService,
+    pub zabbix: Arc<ZabbixService>,
+    pub topology: TopologyService,
+    pub dashboard: DashboardService,
+    pub reports: Arc<ReportsService>,
     pub data_dir: PathBuf,
     pub database_path: PathBuf,
 }
@@ -71,6 +88,10 @@ impl Notifier for TauriNotifier {
     fn app_event(&self, event: &AppEvent) {
         log::info!("event {} [{}]: {}", event.kind, event.source, event.title);
         self.emit(EVENT_APP_EVENT, event);
+    }
+
+    fn module_event(&self, name: &'static str, payload: serde_json::Value) {
+        self.emit(name, &payload);
     }
 }
 
@@ -110,14 +131,62 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let storage = Arc::new(Storage::open(&database_path)?);
     let notifier: Arc<dyn Notifier> = Arc::new(TauriNotifier(handle.clone()));
     let processes = ProcessManager::new(notifier.clone());
-    let events = EventLog::new(storage.clone(), notifier);
+    let events = EventLog::new(storage.clone(), notifier.clone());
     let tools = ToolService::new(storage.clone(), processes.clone(), events.clone());
+    let scanner = ScannerService::new(
+        storage.clone(),
+        processes.clone(),
+        Some(tools.clone()),
+        events.clone(),
+        notifier.clone(),
+        data_dir.clone(),
+    )?;
+    let iperf = IperfService::new(
+        storage.clone(),
+        processes.clone(),
+        Some(tools.clone()),
+        events.clone(),
+        notifier.clone(),
+    )?;
+    let capture = CaptureService::new(
+        storage.clone(),
+        processes.clone(),
+        Some(tools.clone()),
+        events.clone(),
+        notifier,
+        data_dir.clone(),
+    )?;
+    let zabbix = Arc::new(ZabbixService::new(
+        storage.clone(),
+        Arc::new(KeyringSecretStore),
+        events.clone(),
+    ));
+    let topology = TopologyService::new(storage.clone(), zabbix.clone());
+    let dashboard = DashboardService::new(storage.clone(), zabbix.clone());
+    let reports = Arc::new(ReportsService::new(
+        storage.clone(),
+        zabbix.clone(),
+        database_path.clone(),
+    ));
+    let automation = Automation::new(iperf.clone());
+    {
+        let automation = automation.clone();
+        tauri::async_runtime::spawn(async move { automation.spawn() });
+    }
     log::info!("database: {}", database_path.display());
     app.manage(AppState {
         storage,
         processes,
         tools,
         events,
+        scanner,
+        iperf,
+        automation,
+        capture,
+        zabbix,
+        topology,
+        dashboard,
+        reports,
         data_dir,
         database_path,
     });
@@ -140,6 +209,7 @@ pub fn run() {
                 .build(),
         )
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .setup(setup)
         .invoke_handler(tauri::generate_handler![
             commands::system::system_info,
@@ -156,6 +226,104 @@ pub fn run() {
             commands::settings::settings_save,
             commands::events::events_list,
             commands::events::events_mark_read,
+            commands::files::file_save_text,
+            commands::scanner::scanner_start,
+            commands::scanner::scanner_stop,
+            commands::scanner::scanner_list,
+            commands::scanner::scanner_detail,
+            commands::scanner::scanner_raw_xml,
+            commands::scanner::scanner_delete,
+            commands::scanner::scanner_profiles_list,
+            commands::scanner::scanner_profile_save,
+            commands::scanner::scanner_profile_delete,
+            commands::scanner::scanner_profile_export,
+            commands::scanner::scanner_profile_import,
+            commands::scanner::scanner_nse_list,
+            commands::scanner::scanner_nse_source,
+            commands::scanner::scanner_compare,
+            commands::iperf::iperf_start,
+            commands::iperf::iperf_stop,
+            commands::iperf::iperf_list,
+            commands::iperf::iperf_detail,
+            commands::iperf::iperf_delete,
+            commands::iperf::iperf_export,
+            commands::iperf::iperf_server_start,
+            commands::iperf::iperf_server_stop,
+            commands::iperf::iperf_server_status,
+            commands::iperf::iperf_profiles_list,
+            commands::iperf::iperf_profile_save,
+            commands::iperf::iperf_profile_delete,
+            commands::iperf::iperf_schedules_list,
+            commands::iperf::iperf_schedule_save,
+            commands::iperf::iperf_schedule_toggle,
+            commands::iperf::iperf_schedule_delete,
+            commands::iperf::iperf_series_list,
+            commands::iperf::iperf_series_save,
+            commands::iperf::iperf_series_delete,
+            commands::iperf::iperf_series_run,
+            commands::iperf::iperf_series_stop,
+            commands::iperf::iperf_series_status,
+            commands::iperf::iperf_compare,
+            commands::iperf::iperf_location_stats,
+            commands::iperf::iperf_history_series,
+            commands::capture::capture_interfaces,
+            commands::capture::capture_start,
+            commands::capture::capture_stop,
+            commands::capture::capture_open_file,
+            commands::capture::capture_save_as,
+            commands::capture::capture_list,
+            commands::capture::capture_delete,
+            commands::capture::capture_packets,
+            commands::capture::capture_annotate,
+            commands::capture::capture_export,
+            commands::capture::capture_packet_detail,
+            commands::capture::capture_validate_filter,
+            commands::capture::capture_filter_fields,
+            commands::capture::capture_apply_filter,
+            commands::capture::capture_tcp_streams,
+            commands::capture::capture_follow_tcp_stream,
+            commands::capture::capture_tcp_graph,
+            commands::capture::capture_protocol_hierarchy,
+            commands::capture::capture_endpoints,
+            commands::capture::capture_conversations,
+            commands::capture::capture_io_graph,
+            commands::capture::capture_packet_lengths,
+            commands::capture::capture_expert_info,
+            commands::capture::capture_traffic_summary,
+            commands::monitoring::zabbix_servers_list,
+            commands::monitoring::zabbix_server_save,
+            commands::monitoring::zabbix_server_delete,
+            commands::monitoring::zabbix_server_test,
+            commands::monitoring::zabbix_hosts,
+            commands::monitoring::zabbix_host_metrics,
+            commands::monitoring::zabbix_discovery,
+            commands::monitoring::zabbix_dashboard_summary,
+            commands::monitoring::zabbix_metric_history,
+            commands::monitoring::zabbix_problems,
+            commands::monitoring::zabbix_problem_history,
+            commands::monitoring::zabbix_acknowledge,
+            commands::monitoring::zabbix_integrations,
+            commands::topology::topology_load,
+            commands::topology::topology_save_positions,
+            commands::topology::topology_reset_positions,
+            commands::topology::topology_edge_add,
+            commands::topology::topology_edge_delete,
+            commands::topology::topology_node_override,
+            commands::dashboard::projects_list,
+            commands::dashboard::project_save,
+            commands::dashboard::project_delete,
+            commands::dashboard::project_activate,
+            commands::dashboard::dashboard_snapshot,
+            commands::dashboard::global_search,
+            commands::reports::history_list,
+            commands::reports::monitoring_snapshot_create,
+            commands::reports::monitoring_snapshot_delete,
+            commands::reports::network_evolution,
+            commands::reports::reports_list,
+            commands::reports::report_create,
+            commands::reports::report_spec,
+            commands::reports::report_delete,
+            commands::reports::report_reveal,
         ])
         .build(tauri::generate_context!());
     match app {
@@ -163,6 +331,12 @@ pub fn run() {
             if let RunEvent::Exit = event {
                 // no child process outlives the app
                 if let Some(state) = handle.try_state::<AppState>() {
+                    state.automation.shutdown();
+                    // TShark finishes its files before everything else is stopped
+                    tauri::async_runtime::block_on(async {
+                        state.capture.shutdown().await;
+                        state.zabbix.shutdown().await;
+                    });
                     state.processes.shutdown();
                 }
             }

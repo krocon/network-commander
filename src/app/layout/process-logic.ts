@@ -22,6 +22,10 @@ const STATE_TEXT: Readonly<Record<ProcessState, string>> = {
 
 export function stateText(info: ProcessInfo): string {
   if (info.state === 'exited') return `beendet (Code ${info.exitCode ?? '?'})`;
+  const percent = info.progress?.percent;
+  if (info.state === 'running' && percent !== null && percent !== undefined) {
+    return `läuft (${Math.round(percent)} %)`;
+  }
   return STATE_TEXT[info.state];
 }
 

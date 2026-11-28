@@ -1,0 +1,11 @@
+Connecting to host 127.0.0.1, port 5201
+[  5] local 127.0.0.1 port 61000 connected to 127.0.0.1 port 5201
+[ ID] Interval           Transfer     Bitrate         Total Datagrams
+[  5]   0.00-1.00   sec   129 KBytes  1048 Kbits/sec  91  
+[  5]   1.00-2.00   sec   128 KBytes  1049 Kbits/sec  90  
+- - - - - - - - - - - - - - - - - - - - - - - - -
+[ ID] Interval           Transfer     Bitrate         Jitter    Lost/Total Datagrams
+[  5]   0.00-2.00   sec   257 KBytes  1048 Kbits/sec  0.000 ms  0/181 (0%)  sender
+[  5]   0.00-2.00   sec   257 KBytes  1048 Kbits/sec  0.021 ms  1/181 (0.55%)  receiver
+
+iperf Done.

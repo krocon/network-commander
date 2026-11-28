@@ -28,6 +28,14 @@
     "--chart-6": "#00727a",
     "--chart-7": "#c0392b",
     "--chart-8": "#4f5bd5",
-    "--chart-grid": "#d3d7dd"
+    "--chart-grid": "#d3d7dd",
+    "--proto-tcp": "#1f5fbf",
+    "--proto-udp": "#0b7360",
+    "--proto-dns": "#6a3fc4",
+    "--proto-http": "#3a7310",
+    "--proto-tls": "#845400",
+    "--proto-arp": "#a3306a",
+    "--proto-icmp": "#0b6a87",
+    "--proto-err": "#c21d1d"
   }
 }

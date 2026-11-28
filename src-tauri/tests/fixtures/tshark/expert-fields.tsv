@@ -1,0 +1,4 @@
+5	Warning	Sequence	TCP	Previous segment(s) not captured (common at capture start)
+9	6291456	33554432	TCP	This frame is a (suspected) retransmission
+12	Warning	Sequence	TCP	Previous segment(s) not captured (common at capture start)
+14	Chat|Note	Sequence|Sequence	TCP	Connection establish request (SYN): server port 443, window 65535|Duplicate ACK (#1)

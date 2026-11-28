@@ -9,6 +9,7 @@ import { DataColumn, DataTable, tableHeight } from '../../shared/data-table';
 import { formatDateTime } from '../../shared/format';
 import { Icon } from '../../shared/icon';
 import { StatusBadge } from '../../shared/status-badge';
+import { ZabbixServers } from '../monitoring/zabbix-servers';
 import {
   TOOL_FACTS,
   ToolRow,
@@ -22,7 +23,7 @@ import {
 @Component({
   selector: 'app-integrations-page',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [DataTable, Icon, StatusBadge],
+  imports: [DataTable, Icon, StatusBadge, ZabbixServers],
   host: { class: 'page' },
   template: `
     <header>
@@ -132,13 +133,7 @@ import {
     }
 
     <section class="card zabbix" aria-label="Zabbix">
-      <h2>Zabbix API</h2>
-      <app-status-badge kind="unknown">Noch nicht umgesetzt (Phase 5)</app-status-badge>
-      <p class="dim">
-        Zabbix ist kein lokales Programm, sondern ein Server: Verbindungen (URL, API-Token im
-        Schlüsselbund des Betriebssystems, Verbindungstest) kommen mit dem Modul Network Monitoring.
-        Bis dahin wird hier nichts gespeichert und nichts abgefragt.
-      </p>
+      <app-zabbix-servers />
     </section>
   `,
   styles: `

@@ -9,7 +9,10 @@ import {
   viewChild,
 } from '@angular/core';
 import { Router } from '@angular/router';
-import { Bell, Palette, RefreshCw, Search } from 'lucide';
+import { Bell, FolderKanban, Palette, RefreshCw, Search } from 'lucide';
+import { BackendApi } from '../core/api/backend-api';
+import { analysisLink } from '../core/navigation/links';
+import { ProjectsStore } from '../core/state/projects.store';
 import { ACTION_IDS, ActionId } from '../core/actions/action-catalog';
 import { ActionService } from '../core/actions/action.service';
 import { NAV_ITEMS } from '../core/navigation/nav-items';
@@ -18,13 +21,25 @@ import { ToolsStore } from '../core/state/tools.store';
 import { UiStore } from '../core/state/ui.store';
 import { Icon } from '../shared/icon';
 import { StatusBadge, StatusKind } from '../shared/status-badge';
-import { SearchEntry, moveIndex, searchEntries } from './search-logic';
+import { ProjectsDialog } from './projects-dialog';
+import {
+  SearchEntry,
+  SearchHit,
+  flatten,
+  groupResults,
+  moveIndex,
+  parseHitId,
+  searchEntries,
+} from './search-logic';
+
+/** Wait after the last key before asking the backend. */
+const DEBOUNCE_MS = 150;
 
 /** The bar on top: global search, state of the tools, notifications, colour scheme. */
 @Component({
   selector: 'app-toolbar',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [Icon, StatusBadge],
+  imports: [Icon, ProjectsDialog, StatusBadge],
   template: `
     <div class="search" role="search">
       <app-icon [icon]="icons.search" />
@@ -32,7 +47,7 @@ import { SearchEntry, moveIndex, searchEntries } from './search-logic';
         #input
         type="search"
         role="combobox"
-        aria-label="Suche nach Bereichen und Aktionen"
+        aria-label="Suche nach Bereichen, Aktionen, Geräten, Scans, Mitschnitten und Tests"
         aria-controls="search-results"
         aria-autocomplete="list"
         [attr.aria-expanded]="results().length > 0"
@@ -45,22 +60,49 @@ import { SearchEntry, moveIndex, searchEntries } from './search-logic';
       />
       @if (results().length > 0) {
         <ul id="search-results" role="listbox" aria-label="Treffer">
-          @for (entry of results(); track entry.id; let i = $index) {
-            <li
-              role="option"
-              [id]="'search-result-' + i"
-              [class.active]="i === active()"
-              [attr.aria-selected]="i === active()"
-              (mousedown)="$event.preventDefault(); choose(entry)"
-            >
-              <span>{{ entry.label }}</span>
-              <span class="dim">{{ entry.hint }}</span>
-            </li>
+          @for (group of groups(); track group.label) {
+            <li class="group" role="presentation">{{ group.label }}</li>
+            @for (entry of group.entries; track entry.id) {
+              @let i = indexOf(entry);
+              <li
+                role="option"
+                [id]="'search-result-' + i"
+                [class.active]="i === active()"
+                [attr.aria-selected]="i === active()"
+                (mousedown)="$event.preventDefault(); choose(entry)"
+              >
+                <span class="label">{{ entry.label }}</span>
+                <span class="dim hint">{{ entry.hint }}</span>
+              </li>
+            }
           }
         </ul>
       }
     </div>
     <span class="grow"></span>
+    <label class="project">
+      <app-icon [icon]="icons.project" [size]="14" />
+      <span class="sr-only">Projekt</span>
+      <select aria-label="Aktives Projekt" (change)="projects.activate(+$any($event.target).value)">
+        @for (p of projects.projects(); track p.id) {
+          <option [value]="p.id" [selected]="p.id === projects.activeId()">{{ p.name }}</option>
+        } @empty {
+          <option value="1">Standard</option>
+        }
+      </select>
+    </label>
+    <button
+      type="button"
+      class="outline"
+      aria-label="Projekte verwalten"
+      title="Projekte verwalten"
+      (click)="manage.set(true)"
+    >
+      …
+    </button>
+    @if (manage()) {
+      <app-projects-dialog (closed)="manage.set(false)" />
+    }
     <button
       type="button"
       class="tools"
@@ -151,9 +193,51 @@ import { SearchEntry, moveIndex, searchEntries } from './search-logic';
       border-radius: 4px;
       cursor: pointer;
     }
+    ul {
+      max-height: 60vh;
+      overflow: auto;
+    }
+    li.group {
+      padding: 6px 8px 2px;
+      font-size: 11px;
+      color: var(--text-dim);
+      cursor: default;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    li.group:hover {
+      background: none;
+    }
+    .label {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .hint {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-align: right;
+    }
     li.active,
     li:hover {
       background: var(--row-selected);
+    }
+    .project {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      color: var(--text-dim);
+    }
+    .project select {
+      max-width: 180px;
+    }
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
     }
     button {
       display: inline-flex;
@@ -186,10 +270,22 @@ export class Toolbar {
   protected readonly tools = inject(ToolsStore);
   protected readonly events = inject(EventsStore);
   protected readonly ui = inject(UiStore);
+  protected readonly projects = inject(ProjectsStore);
+  private readonly api = inject(BackendApi);
   private readonly router = inject(Router);
   private readonly input = viewChild.required<ElementRef<HTMLInputElement>>('input');
 
-  protected readonly icons = { search: Search, bell: Bell, palette: Palette, refresh: RefreshCw };
+  protected readonly icons = {
+    search: Search,
+    bell: Bell,
+    palette: Palette,
+    refresh: RefreshCw,
+    project: FolderKanban,
+  };
+  protected readonly manage = signal(false);
+  private readonly hits = signal<readonly SearchHit[]>([]);
+  private searchSeq = 0;
+  private timer: ReturnType<typeof setTimeout> | null = null;
   protected readonly query = signal('');
   protected readonly active = signal(-1);
 
@@ -207,7 +303,10 @@ export class Toolbar {
       hint: this.actions.shortcut(id),
     })),
   ];
-  protected readonly results = computed(() => searchEntries(this.query(), this.entries));
+  protected readonly groups = computed(() =>
+    groupResults(searchEntries(this.query(), this.entries), this.hits()),
+  );
+  protected readonly results = computed(() => flatten(this.groups()));
 
   protected readonly toolsKind = computed<StatusKind>(() => {
     if (this.tools.busy()) return 'busy';
@@ -233,6 +332,33 @@ export class Toolbar {
   protected onInput(value: string): void {
     this.query.set(value);
     this.active.set(this.results().length > 0 ? 0 : -1);
+    this.searchBackend(value);
+  }
+
+  protected indexOf(entry: SearchEntry): number {
+    return this.results().indexOf(entry);
+  }
+
+  /** Stored records, debounced; a late answer for an older text is dropped. */
+  private searchBackend(value: string): void {
+    if (this.timer) clearTimeout(this.timer);
+    const seq = ++this.searchSeq;
+    if (value.trim().length < 2) {
+      this.hits.set([]);
+      return;
+    }
+    this.timer = setTimeout(() => {
+      this.api
+        .globalSearch(value, this.projects.activeId(), 25)
+        .then((hits) => {
+          if (seq !== this.searchSeq) return;
+          this.hits.set(hits);
+          if (this.active() < 0 && this.results().length > 0) this.active.set(0);
+        })
+        .catch(() => {
+          if (seq === this.searchSeq) this.hits.set([]);
+        });
+    }, DEBOUNCE_MS);
   }
 
   protected onKey(event: KeyboardEvent): void {
@@ -250,15 +376,21 @@ export class Toolbar {
   }
 
   protected choose(entry: SearchEntry): void {
+    const hit = parseHitId(entry.id);
     const [kind, value] = entry.id.split(':');
     this.close();
     this.input().nativeElement.blur();
-    if (kind === 'nav') void this.router.navigate(['/', value]);
+    if (hit) {
+      const link = analysisLink(hit.kind, hit.id, hit.subId);
+      void this.router.navigate([link.path], { queryParams: link.query });
+    } else if (kind === 'nav') void this.router.navigate(['/', value]);
     else this.actions.run(value as ActionId);
   }
 
   protected close(): void {
     this.query.set('');
     this.active.set(-1);
+    this.searchSeq++;
+    this.hits.set([]);
   }
 }

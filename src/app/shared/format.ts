@@ -42,3 +42,60 @@ export function formatAgo(then: number, now: number): string {
   if (seconds < 86_400) return `vor ${Math.round(seconds / 3600)} h`;
   return formatDateTime(then);
 }
+
+function decimal(value: number, digits: number): string {
+  return value.toFixed(digits).replace('.', ',');
+}
+
+/** A bit rate: `850 kbit/s`, `941 Mbit/s`, `1,25 Gbit/s`; `–` for nothing. */
+export function formatBitrate(bps: number | null | undefined): string {
+  if (bps === null || bps === undefined || !Number.isFinite(bps)) return '–';
+  const units: [number, string][] = [
+    [1e12, 'Tbit/s'],
+    [1e9, 'Gbit/s'],
+    [1e6, 'Mbit/s'],
+    [1e3, 'kbit/s'],
+  ];
+  for (const [factor, unit] of units) {
+    if (Math.abs(bps) >= factor) {
+      const v = bps / factor;
+      return `${decimal(v, v >= 100 ? 0 : v >= 10 ? 1 : 2)} ${unit}`;
+    }
+  }
+  return `${Math.round(bps)} bit/s`;
+}
+
+/** Bytes in powers of 1024: `512 B`, `1,5 KB`, `12,3 MB`, `1,05 GB`. */
+export function formatBytes(bytes: number | null | undefined): string {
+  if (bytes === null || bytes === undefined || !Number.isFinite(bytes)) return '–';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  let v = bytes;
+  let i = 0;
+  while (Math.abs(v) >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i++;
+  }
+  return i === 0
+    ? `${Math.round(v)} B`
+    : `${decimal(v, v >= 100 ? 0 : v >= 10 ? 1 : 2)} ${units[i]}`;
+}
+
+/** Milliseconds: `0,031 ms`, `4,2 ms`, `120 ms`. */
+export function formatMs(ms: number | null | undefined): string {
+  if (ms === null || ms === undefined || !Number.isFinite(ms)) return '–';
+  return `${decimal(ms, ms < 1 ? 3 : ms < 100 ? 1 : 0)} ms`;
+}
+
+/** A percentage: `0 %`, `0,23 %`, `12,5 %`. */
+export function formatPercent(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return '–';
+  if (value === 0) return '0 %';
+  return `${decimal(value, Math.abs(value) < 1 ? 2 : 1)} %`;
+}
+
+/** A signed change: `+12,5 %`, `−3,0 %`. */
+export function formatSignedPercent(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return '–';
+  const sign = value > 0 ? '+' : value < 0 ? '−' : '±';
+  return `${sign}${formatPercent(Math.abs(value))}`;
+}

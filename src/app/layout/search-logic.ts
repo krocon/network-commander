@@ -42,3 +42,62 @@ export function moveIndex(current: number, step: number, count: number): number 
   if (count <= 0) return -1;
   return (((current + step) % count) + count) % count;
 }
+
+/** A stored record found by the backend (`global_search`). */
+export interface SearchHit {
+  readonly kind: string;
+  readonly title: string;
+  readonly detail: string;
+  readonly id: number;
+  readonly subId: string | null;
+}
+
+/** Groups of the backend hits, in the order they are shown. */
+export const HIT_GROUPS: readonly (readonly [string, string])[] = [
+  ['device', 'Geräte'],
+  ['service', 'Dienste'],
+  ['scan', 'Scans'],
+  ['capture', 'Mitschnitte'],
+  ['speedTest', 'Speed Tests'],
+  ['zabbixHost', 'Zabbix-Hosts'],
+];
+
+export interface SearchGroup {
+  readonly label: string;
+  readonly entries: readonly SearchEntry[];
+}
+
+/** Modules and actions first, then the stored records by kind; each group at most `perGroup`. */
+export function groupResults(
+  local: readonly SearchEntry[],
+  hits: readonly SearchHit[],
+  perGroup = 25,
+): SearchGroup[] {
+  const groups: SearchGroup[] = [];
+  if (local.length) groups.push({ label: 'Bereiche & Aktionen', entries: local });
+  for (const [kind, label] of HIT_GROUPS) {
+    const entries = hits
+      .filter((h) => h.kind === kind)
+      .slice(0, perGroup)
+      .map((h) => ({
+        id: `hit:${h.kind}:${h.id}:${h.subId ?? ''}`,
+        label: h.title,
+        keywords: '',
+        hint: h.detail,
+      }));
+    if (entries.length) groups.push({ label, entries });
+  }
+  return groups;
+}
+
+/** All entries of the groups in display order (keyboard navigation runs over these). */
+export function flatten(groups: readonly SearchGroup[]): SearchEntry[] {
+  return groups.flatMap((g) => g.entries);
+}
+
+/** `hit:<kind>:<id>:<subId>` back into its parts; `null` for modules and actions. */
+export function parseHitId(id: string): { kind: string; id: number; subId: string | null } | null {
+  const m = /^hit:([A-Za-z]+):(\d+):(.*)$/.exec(id);
+  if (!m) return null;
+  return { kind: m[1], id: Number(m[2]), subId: m[3] || null };
+}

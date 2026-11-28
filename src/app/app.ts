@@ -7,6 +7,7 @@ import { PROCESS_PANEL_MAX, PROCESS_PANEL_MIN } from './core/settings/settings.m
 import { SettingsService } from './core/settings/settings.service';
 import { EventsStore } from './core/state/events.store';
 import { ProcessStore } from './core/state/process.store';
+import { ProjectsStore } from './core/state/projects.store';
 import { SystemStore } from './core/state/system.store';
 import { ToolsStore } from './core/state/tools.store';
 import { UiStore } from './core/state/ui.store';
@@ -138,6 +139,9 @@ export class App {
       OPEN_SETTINGS: () => void this.router.navigate(['/settings']),
     });
     inject(DestroyRef).onDestroy(off);
+
+    // the backend files new records under the stored project
+    void inject(ProjectsStore).init();
 
     // processes first: the detection below starts some
     void this.processes
