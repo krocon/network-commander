@@ -1,0 +1,7 @@
+# Build scripts of dependencies stay off (see CLAUDE.md, "Abhängigkeiten"): build and tests run without them.
+# Listing them as not allowed makes that a decision pnpm accepts, instead of ERR_PNPM_IGNORED_BUILDS (exit 1).
+allowBuilds:
+  '@parcel/watcher': false
+  esbuild: false
+  lmdb: false
+  msgpackr-extract: false
