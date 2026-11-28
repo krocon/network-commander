@@ -489,6 +489,16 @@ export function deviceTypeLabel(type: string | null): string {
   return DEVICE_LABEL[type.toLowerCase()] ?? type;
 }
 
+/** `reason` of a host the backend added from the system's ARP table (Rust `ARP_REASON`). */
+export const ARP_REASON = 'arp-cache';
+
+/** Nmap's `status reason` in words where it is ours; Nmap's own reasons stay as they are. */
+export function reasonText(reason: string | null): string {
+  if (!reason) return '–';
+  if (reason === ARP_REASON) return 'nur ARP-Tabelle des Systems (keine Antwort auf Nmap)';
+  return reason;
+}
+
 export function scanStatusText(status: ScanStatus): string {
   return {
     running: 'läuft',

@@ -22,6 +22,22 @@ import {
 /** Scans listed in the history at once. */
 export const HISTORY_LIMIT = 200;
 
+/** Wait after an update of a running scan before its hosts are fetched (updates come in bursts). */
+export const LIVE_RELOAD_MS = 300;
+
+/** Whether an update of a running scan reports other hosts than before. */
+export function liveHostsChanged(before: ScanSummary | undefined, scan: ScanSummary): boolean {
+  return (
+    scan.status === 'running' &&
+    (before?.onlineCount !== scan.onlineCount || before?.openPortCount !== scan.openPortCount)
+  );
+}
+
+/** The address a host keeps between its live report and the stored result. */
+function hostKey(host: ScanHost): string | null {
+  return host.ip ?? host.ipv6 ?? host.mac;
+}
+
 /** `scan` put into `list` (newest first). */
 export function upsertScan(list: readonly ScanSummary[], scan: ScanSummary): ScanSummary[] {
   const next = list.some((s) => s.id === scan.id)
@@ -77,9 +93,13 @@ export class NetworkScannerStore {
 
   private started = false;
   private readonly off: (() => void)[] = [];
+  private liveTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.off.forEach((f) => f()));
+    inject(DestroyRef).onDestroy(() => {
+      this.off.forEach((f) => f());
+      if (this.liveTimer !== null) clearTimeout(this.liveTimer);
+    });
   }
 
   /** Loads the history and follows running scans. Safe to call more than once. */
@@ -125,6 +145,20 @@ export class NetworkScannerStore {
     this.scans.update((list) => upsertScan(list, scan));
     const ended = before?.status === 'running' && scan.status !== 'running';
     if (ended && this.activeScanId() === scan.id) void this.open(scan.id);
+    else if (this.activeScanId() === scan.id && liveHostsChanged(before, scan)) {
+      this.reloadLiveSoon(scan.id);
+    }
+  }
+
+  /** Fetches the hosts a running scan found so far, once per burst of updates. */
+  private reloadLiveSoon(id: number): void {
+    if (this.liveTimer !== null) return;
+    this.liveTimer = setTimeout(() => {
+      this.liveTimer = null;
+      if (this.activeScanId() === id && this.activeScan()?.status === 'running') {
+        void this.open(id);
+      }
+    }, LIVE_RELOAD_MS);
   }
 
   /** Starts a scan and opens it. Resolves with the error, if any. */
@@ -157,14 +191,25 @@ export class NetworkScannerStore {
 
   /** Shows a scan of the history with its hosts. */
   async open(id: number): Promise<void> {
+    const same = this.activeScanId() === id;
     this.activeScanId.set(id);
-    this.rawXml.set(null);
+    if (!same) this.rawXml.set(null);
     try {
       const detail = await this.api.scanDetail(id);
       if (this.activeScanId() !== id) return;
-      this.scans.update((list) => upsertScan(list, detail.summary));
+      const latest = this.scans().find((s) => s.id === id);
+      // an event may have told more than this answer (the scan ended meanwhile)
+      if (!latest || latest.status === detail.summary.status) {
+        this.scans.update((list) => upsertScan(list, detail.summary));
+      }
+      // the chosen host stays chosen when the live report becomes the stored result
+      const chosen = same ? this.selectedHost() : null;
+      const key = chosen ? hostKey(chosen) : null;
       this.hosts.set(detail.hosts);
-      if (!detail.hosts.some((h) => h.id === this.selectedHostId())) this.selectedHostId.set(null);
+      const kept =
+        detail.hosts.find((h) => h.id === this.selectedHostId()) ??
+        (key ? detail.hosts.find((h) => hostKey(h) === key) : undefined);
+      this.selectedHostId.set(kept?.id ?? null);
       this.error.set(null);
     } catch (e) {
       this.error.set(toAppError(e));

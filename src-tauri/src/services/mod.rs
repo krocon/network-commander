@@ -10,6 +10,7 @@ pub mod iperf_parser;
 pub mod iperf_scheduler;
 pub mod iperf_service;
 pub mod iperf_store;
+pub mod neighbors;
 pub mod nmap_diff;
 pub mod nmap_profiles;
 pub mod nmap_scripts;

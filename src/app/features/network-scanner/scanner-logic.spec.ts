@@ -13,6 +13,7 @@ import {
   isPrivilegeError,
   parseTarget,
   portError,
+  reasonText,
   portRows,
   previewArgs,
   rememberTargets,
@@ -206,6 +207,12 @@ describe('results', () => {
     expect(row.status).toBe('online');
     expect(deviceTypeLabel('WAP')).toBe('Access Point');
     expect(deviceTypeLabel('toaster')).toBe('toaster');
+  });
+
+  it('names the reason of hosts that only the ARP table showed', () => {
+    expect(reasonText('arp-cache')).toContain('ARP-Tabelle');
+    expect(reasonText('syn-ack')).toBe('syn-ack');
+    expect(reasonText(null)).toBe('–');
   });
 
   it('filters by status, category and open ports', () => {

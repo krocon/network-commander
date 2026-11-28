@@ -75,6 +75,8 @@ Migrationen laufen der Reihe nach und nur angehängt; eine neuere Datenbank wird
 - **Keine Shell:** `ProcessManager::spawn(ProcessSpec)` ist der einzige Weg zu `Command::new` (absoluter Programmpfad,
   Argumentliste). Programme kommen nur aus der Tool Detection (bekannte Namen) oder einem geprüften eigenen Pfad.
   Alle Ziele, Ports, Filter, Skriptnamen werden per Whitelist geprüft und als eigenes Argument übergeben.
+  Einzige Ausnahme von der Tool Detection: `arp` des Systems (`/usr/sbin/arp`, `/sbin/arp`, `System32\ARP.EXE`)
+  mit festem Argument (`-an` bzw. `-a`), nur lesend, nach einem IPv4-Scan (`services/neighbors.rs`).
 - **Tool-Installer (014):** nur auf `tools_install_start` mit `confirmed: true`; das Frontend schickt nur `ToolId`s.
   Paketnamen, Flags und Umgebung sind Konstanten in `tool_installer.rs`, das Programm ist der gefundene Paketmanager
   (`brew`, `winget`) bzw. `pkexec` mit absolutem Paketmanager-Pfad (apt-get über `/usr/bin/env DEBIAN_FRONTEND=…`).

@@ -6,7 +6,7 @@ import {
   scanSummary,
 } from '../../../testing/fake-backend-api';
 import { BackendApi } from '../../core/api/backend-api';
-import { NetworkScannerStore, upsertScan } from './scanner.store';
+import { NetworkScannerStore, liveHostsChanged, upsertScan } from './scanner.store';
 
 describe('NetworkScannerStore', () => {
   let api: FakeBackendApi;
@@ -58,6 +58,40 @@ describe('NetworkScannerStore', () => {
     api.emitScan({ ...running, status: 'finished' });
     await vi.waitFor(() => expect(store.hosts()).toHaveLength(1));
     expect(store.scanning()).toBe(false);
+  });
+
+  it('shows the hosts of a running scan as they are found', async () => {
+    await store.init();
+    await store.start(scanRequest());
+    const running = store.runningScan()!;
+    api.details.set(running.id, {
+      summary: { ...running, onlineCount: 2 },
+      hosts: [scanHost(-1, { ip: '192.168.1.1' }), scanHost(-2, { ip: '192.168.1.2' })],
+    });
+    api.emitScan({ ...running, onlineCount: 1 });
+    api.emitScan({ ...running, onlineCount: 2 });
+    await vi.waitFor(() => expect(store.hosts()).toHaveLength(2));
+    // one fetch for the burst of updates
+    expect(api.commands.filter((c) => c === `scanner_detail ${running.id}`)).toHaveLength(1);
+    store.selectHost(-2);
+
+    api.details.set(running.id, {
+      summary: { ...running, status: 'finished', onlineCount: 2 },
+      hosts: [scanHost(11, { ip: '192.168.1.1' }), scanHost(12, { ip: '192.168.1.2' })],
+    });
+    api.emitScan({ ...running, status: 'finished', onlineCount: 2 });
+    await vi.waitFor(() => expect(store.hosts()[0].id).toBe(11));
+    expect(store.selectedHostId()).toBe(12);
+  });
+
+  it('reloads only when a running scan reports other hosts', () => {
+    const running = scanSummary(1, { status: 'running', onlineCount: 1 });
+    expect(liveHostsChanged(running, { ...running, onlineCount: 2 })).toBe(true);
+    expect(liveHostsChanged(running, { ...running, openPortCount: 9 })).toBe(true);
+    expect(liveHostsChanged(running, { ...running })).toBe(false);
+    expect(liveHostsChanged(running, { ...running, status: 'finished', onlineCount: 2 })).toBe(
+      false,
+    );
   });
 
   it('stops the running scan and reports a refused start', async () => {

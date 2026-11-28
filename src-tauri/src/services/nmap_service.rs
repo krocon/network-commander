@@ -13,6 +13,7 @@ use crate::models::{
     now_ms, NewEvent, OutputStream, ProcessProgress, ProcessState, Severity, ToolId,
 };
 use crate::services::event_log::EventLog;
+use crate::services::neighbors::{self, SystemTable, VendorDb};
 use crate::services::nmap_xml;
 use crate::services::process_manager::{ProcessManager, ProcessSpec};
 use crate::services::scan_store::{ScanOutcome, INLINE_XML_BYTES};
@@ -43,6 +44,8 @@ pub const MAX_XML_BYTES: u64 = 64 * 1024 * 1024;
 pub const MAX_RAW_XML_VIEW: usize = 4 * 1024 * 1024;
 /// Single "new device" events per scan; more are reported together.
 const MAX_DEVICE_EVENTS: usize = 5;
+/// A `<host>` block larger than this is not shown while the scan runs (it is stored at the end).
+const MAX_LIVE_BLOCK: usize = 4 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Family {
@@ -522,10 +525,78 @@ pub fn segment_of(host: &ScanHost, targets: &[Target]) -> Option<String> {
     }
 }
 
+/// Where the ARP table and the MAC vendor list come from; tests fix them.
+#[derive(Clone)]
+enum NeighborSource {
+    /// The table of this computer, the vendor list next to the Nmap of the scan.
+    System,
+    Fixed {
+        table: SystemTable,
+        vendors: Option<Arc<VendorDb>>,
+    },
+}
+
 struct Running {
     process_id: u64,
     progress: Option<ProcessProgress>,
     done: watch::Receiver<bool>,
+    /// Hosts Nmap reported so far (online only), with temporary negative ids; the stored result
+    /// replaces them at the end.
+    hosts: Vec<ScanHost>,
+}
+
+impl Running {
+    /// What a running scan has found so far, in the figures of its summary.
+    fn apply(&self, summary: &mut ScanSummary) {
+        summary.process_id = Some(self.process_id);
+        summary.progress = self.progress.clone();
+        summary.online_count = self.hosts.len() as u32;
+        summary.open_port_count = self.hosts.iter().map(|h| h.open_port_count).sum();
+    }
+
+    /// Adds a host or replaces the earlier report of the same address (a `<hosthint>` by its
+    /// `<host>` with the ports). Returns whether something changed.
+    fn upsert(&mut self, mut host: ScanHost) -> bool {
+        let key = host.key().map(str::to_owned);
+        match self
+            .hosts
+            .iter_mut()
+            .find(|h| h.key().map(str::to_owned) == key)
+        {
+            Some(old)
+                if *old
+                    == ScanHost {
+                        id: old.id,
+                        ..host.clone()
+                    } =>
+            {
+                false
+            }
+            Some(old) => {
+                host.id = old.id;
+                *old = host;
+                true
+            }
+            None => {
+                host.id = -(self.hosts.len() as i64) - 1;
+                self.hosts.push(host);
+                true
+            }
+        }
+    }
+}
+
+/// The online host of one `<host>` or `<hosthint>` block of Nmap's XML output, while the scan
+/// still runs. A hint comes right after host discovery, the host after its port scan.
+pub fn live_host(block: &str, targets: &[Target]) -> Option<ScanHost> {
+    let block = block
+        .replace("<hosthint>", "<host>")
+        .replace("</hosthint>", "</host>");
+    let run = nmap_xml::parse(&format!("<nmaprun>{block}</nmaprun>")).ok()?;
+    let mut host = run.hosts.into_iter().find(|h| h.status == "up")?;
+    host.key()?;
+    host.segment = segment_of(&host, targets);
+    Some(host)
 }
 
 struct Inner {
@@ -538,6 +609,7 @@ struct Inner {
     running: Mutex<HashMap<i64, Running>>,
     /// The NSE catalog and its folder, read once per Nmap.
     catalog: Mutex<Option<(Arc<NseCatalog>, Option<PathBuf>)>>,
+    neighbors: Mutex<NeighborSource>,
 }
 
 impl Inner {
@@ -550,8 +622,7 @@ impl Inner {
     fn summary(&self, id: i64) -> AppResult<ScanSummary> {
         let mut summary = self.storage.scan(id)?;
         if let Some(run) = self.running().get(&id) {
-            summary.process_id = Some(run.process_id);
-            summary.progress = run.progress.clone();
+            run.apply(&mut summary);
         }
         Ok(summary)
     }
@@ -597,6 +668,7 @@ impl ScannerService {
                 data_dir,
                 running: Mutex::new(HashMap::new()),
                 catalog: Mutex::new(None),
+                neighbors: Mutex::new(NeighborSource::System),
             }),
         })
     }
@@ -611,6 +683,18 @@ impl ScannerService {
                 scripts: Vec::new(),
             });
         *self.catalog_slot() = Some((Arc::new(catalog), dir));
+    }
+
+    /// Uses this ARP table and vendor list instead of the system's (tests).
+    pub fn set_neighbors(&self, table: SystemTable, vendors: Option<VendorDb>) {
+        *self
+            .inner
+            .neighbors
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = NeighborSource::Fixed {
+            table,
+            vendors: vendors.map(Arc::new),
+        };
     }
 
     fn catalog_slot(&self) -> MutexGuard<'_, Option<(Arc<NseCatalog>, Option<PathBuf>)>> {
@@ -790,7 +874,7 @@ impl ScannerService {
         let spec = ProcessSpec {
             tool: ToolId::Nmap.as_str().to_owned(),
             label: format!("Scan: {label}"),
-            program,
+            program: program.clone(),
             args,
             ..Default::default()
         };
@@ -826,11 +910,12 @@ impl ScannerService {
                 process_id: info.id,
                 progress: None,
                 done: done_rx,
+                hosts: Vec::new(),
             },
         );
         let inner = self.inner.clone();
         tokio::spawn(async move {
-            follow(inner, id, info.id, targets, rx).await;
+            follow(inner, id, info.id, program, targets, rx).await;
             let _ = done_tx.send(true);
         });
         self.inner.announce(id);
@@ -859,18 +944,21 @@ impl ScannerService {
         let running = self.inner.running();
         for scan in &mut scans {
             if let Some(run) = running.get(&scan.id) {
-                scan.process_id = Some(run.process_id);
-                scan.progress = run.progress.clone();
+                run.apply(scan);
             }
         }
         Ok(scans)
     }
 
+    /// A scan with its hosts; while it runs, the hosts Nmap reported so far.
     pub fn detail(&self, id: i64) -> AppResult<ScanDetail> {
-        Ok(ScanDetail {
-            summary: self.inner.summary(id)?,
-            hosts: self.inner.storage.scan_hosts(id)?,
-        })
+        let summary = self.inner.summary(id)?;
+        let live = self.inner.running().get(&id).map(|r| r.hosts.clone());
+        let hosts = match live {
+            Some(hosts) => hosts,
+            None => self.inner.storage.scan_hosts(id)?,
+        };
+        Ok(ScanDetail { summary, hosts })
     }
 
     /// The raw XML, at most [`MAX_RAW_XML_VIEW`] bytes of it.
@@ -930,11 +1018,49 @@ impl ScannerService {
     }
 }
 
+/// Collects the lines of one host block; at its end the host is shown in the running scan.
+/// Returns whether the running scan's hosts changed.
+fn follow_block(
+    inner: &Inner,
+    id: i64,
+    block: &mut Option<String>,
+    text: &str,
+    targets: &[Target],
+) -> bool {
+    let trimmed = text.trim_start();
+    if block.is_none()
+        && (trimmed.starts_with("<hosthint>")
+            || trimmed.starts_with("<host ")
+            || trimmed.starts_with("<host>"))
+    {
+        *block = Some(String::new());
+    }
+    let Some(collected) = block.as_mut() else {
+        return false;
+    };
+    if collected.len() + text.len() < MAX_LIVE_BLOCK {
+        collected.push_str(text);
+        collected.push('\n');
+    }
+    if !(text.contains("</host>") || text.contains("</hosthint>")) {
+        return false;
+    }
+    let done = block.take().unwrap_or_default();
+    let Some(host) = live_host(&done, targets) else {
+        return false;
+    };
+    inner
+        .running()
+        .get_mut(&id)
+        .is_some_and(|run| run.upsert(host))
+}
+
 /// Reads the output of a running scan to its end and stores the result.
 async fn follow(
     inner: Arc<Inner>,
     id: i64,
     process_id: u64,
+    program: PathBuf,
     targets: Vec<Target>,
     mut rx: mpsc::UnboundedReceiver<crate::models::OutputLine>,
 ) {
@@ -951,7 +1077,14 @@ async fn follow(
     let mut hosts_done: u128 = 0;
     let mut stage: Option<String> = None;
     let mut stderr: VecDeque<String> = VecDeque::new();
+    // the `<host>`/`<hosthint>` block being read, to show its host before the scan ends
+    let mut block: Option<String> = None;
     while let Some(line) = rx.recv().await {
+        if line.stream == OutputStream::Stdout
+            && follow_block(&inner, id, &mut block, &line.text, &targets)
+        {
+            inner.announce(id);
+        }
         let mut update = nmap_xml::parse_progress(&line.text);
         if update.as_ref().is_some_and(|p| p.percent.is_none()) {
             stage = update.as_ref().and_then(|p| p.message.clone());
@@ -1017,10 +1150,21 @@ async fn follow(
         let _ = f.flush();
     }
     let info = inner.processes.wait(process_id).await;
+    let (table, vendors) = arp_table(&inner, &program, &targets).await;
+    let live = inner
+        .running()
+        .get(&id)
+        .map(|r| r.hosts.clone())
+        .unwrap_or_default();
     let stderr_text = stderr.into_iter().collect::<Vec<_>>().join("\n");
     let (inner2, part2) = (inner.clone(), part.clone());
     let stored = tokio::task::spawn_blocking(move || {
-        store_result(&inner2, id, &part2, info, &stderr_text, cut, &targets)
+        let arp = ArpTable {
+            table: &table,
+            vendors: vendors.as_deref(),
+            live: &live,
+        };
+        store_result(&inner2, id, &part2, info, &stderr_text, cut, &targets, arp)
     })
     .await;
     match stored {
@@ -1032,6 +1176,57 @@ async fn follow(
     inner.announce(id);
 }
 
+/// The ARP table of this computer and Nmap's vendor list, read after an IPv4 scan. The vendor list
+/// is only read when the table has entries.
+async fn arp_table(
+    inner: &Inner,
+    program: &Path,
+    targets: &[Target],
+) -> (SystemTable, Option<Arc<VendorDb>>) {
+    if targets.iter().all(|t| t.family == Family::V6) {
+        return (SystemTable::default(), None);
+    }
+    let source = inner
+        .neighbors
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .clone();
+    match source {
+        NeighborSource::Fixed { table, vendors } => (table, vendors),
+        NeighborSource::System => {
+            let table = neighbors::read_system(&inner.processes).await;
+            if table.neighbors.is_empty() {
+                return (table, None);
+            }
+            let program = program.to_path_buf();
+            let vendors = tokio::task::spawn_blocking(move || {
+                VendorDb::find(&nmap_scripts::data_dir_candidates(Some(&program)))
+            })
+            .await
+            .ok()
+            .flatten()
+            .map(Arc::new);
+            (table, vendors)
+        }
+    }
+}
+
+/// Shown with a finished scan when macOS hid the ARP table from the app.
+const LOCAL_NETWORK_HINT: &str = "macOS hat der App die MAC-Adressen im lokalen Netz nicht \
+    gezeigt, deshalb fehlen MAC und Hersteller, womöglich auch Geräte. Abhilfe: \
+    Systemeinstellungen → Datenschutz & Sicherheit → Lokales Netzwerk → Network Commander \
+    einschalten (im Entwicklungsmodus das Terminal bzw. die IDE, aus der die App läuft) und \
+    erneut scannen.";
+
+/// What [`neighbors::enrich`] adds to the hosts of a scan.
+struct ArpTable<'a> {
+    table: &'a SystemTable,
+    vendors: Option<&'a VendorDb>,
+    /// The hosts shown while the scan ran: a stopped scan keeps those whose port scan did not end.
+    live: &'a [ScanHost],
+}
+
+#[allow(clippy::too_many_arguments)]
 fn store_result(
     inner: &Inner,
     id: i64,
@@ -1040,6 +1235,7 @@ fn store_result(
     stderr: &str,
     cut: bool,
     targets: &[Target],
+    arp: ArpTable<'_>,
 ) -> AppResult<()> {
     let xml = std::fs::read(part)
         .map(|b| String::from_utf8_lossy(&b).into_owned())
@@ -1057,6 +1253,27 @@ fn store_result(
         .as_ref()
         .is_some_and(|i| i.state == ProcessState::Exited && i.exit_code == Some(0));
     let mut hosts: Vec<ScanHost> = parsed.as_ref().map(|r| r.hosts.clone()).unwrap_or_default();
+    if stopped {
+        for host in arp.live {
+            if !hosts
+                .iter()
+                .any(|h| h.key().is_some() && h.key() == host.key())
+            {
+                hosts.push(ScanHost {
+                    id: 0,
+                    ..host.clone()
+                });
+            }
+        }
+    }
+    let enriched = neighbors::enrich(&mut hosts, &arp.table.neighbors, arp.vendors);
+    if enriched != neighbors::Enriched::default() {
+        log::info!(
+            "scan {id}: ARP table added {} MAC addresses and {} hosts",
+            enriched.macs,
+            enriched.hosts
+        );
+    }
     for host in &mut hosts {
         host.segment = segment_of(host, targets);
     }
@@ -1064,7 +1281,15 @@ fn store_result(
     let (status, error) = if stopped {
         (ScanStatus::Stopped, None)
     } else if exit_ok && parsed.is_ok() && run_error.is_none() {
-        let note = cut.then(|| "Die XML-Ausgabe war zu groß und wurde gekürzt".to_owned());
+        // Nmap did no ARP itself (no rights): what the table would have added is missing
+        let without_mac = hosts.iter().all(|h| h.mac.is_none());
+        let note = if cut {
+            Some("Die XML-Ausgabe war zu groß und wurde gekürzt".to_owned())
+        } else if arp.table.hidden && without_mac {
+            Some(LOCAL_NETWORK_HINT.to_owned())
+        } else {
+            None
+        };
         (ScanStatus::Finished, note)
     } else {
         let message = nmap_xml::privilege_hint(stderr)
@@ -1485,6 +1710,39 @@ mod tests {
     }
 
     #[test]
+    fn reads_a_live_host_from_a_hint_or_a_host_block() {
+        let targets = vec![parse_target("127.0.0.0/30").unwrap()];
+        let hint = "<hosthint><status state=\"up\" reason=\"unknown-response\" reason_ttl=\"0\"/>\n\
+            <address addr=\"127.0.0.1\" addrtype=\"ipv4\"/>\n<hostnames>\n</hostnames>\n</hosthint>\n";
+        let host = live_host(hint, &targets).unwrap();
+        assert_eq!(host.ip.as_deref(), Some("127.0.0.1"));
+        assert_eq!(host.segment.as_deref(), Some("127.0.0.0/30"));
+        let full = "<host starttime=\"1\" endtime=\"2\"><status state=\"up\" reason=\"conn-refused\" reason_ttl=\"0\"/>\n\
+            <address addr=\"127.0.0.1\" addrtype=\"ipv4\"/>\n<ports><port protocol=\"tcp\" portid=\"22\">\
+            <state state=\"open\" reason=\"syn-ack\" reason_ttl=\"0\"/><service name=\"ssh\"/></port>\n\
+            </ports>\n</host>\n";
+        let host = live_host(full, &targets).unwrap();
+        assert_eq!(host.open_port_count, 1);
+        let down = "<host><status state=\"down\" reason=\"no-response\" reason_ttl=\"0\"/>\n\
+            <address addr=\"127.0.0.2\" addrtype=\"ipv4\"/>\n</host>\n";
+        assert!(live_host(down, &targets).is_none());
+        assert!(live_host("<host><status state=\"up\"", &targets).is_none());
+
+        let mut run = Running {
+            process_id: 1,
+            progress: None,
+            done: watch::channel(false).1,
+            hosts: Vec::new(),
+        };
+        assert!(run.upsert(live_host(hint, &targets).unwrap()));
+        assert!(!run.upsert(live_host(hint, &targets).unwrap()));
+        assert!(run.upsert(live_host(full, &targets).unwrap()));
+        assert_eq!(run.hosts.len(), 1);
+        assert_eq!(run.hosts[0].id, -1);
+        assert_eq!(run.hosts[0].open_port_count, 1);
+    }
+
+    #[test]
     fn finds_the_segment_of_a_host() {
         let targets = vec![parse_target("192.168.1.0/24").unwrap()];
         let mut host = crate::services::nmap_xml::parse(include_str!(
@@ -1528,6 +1786,8 @@ mod tests {
                 dir.to_path_buf(),
             )
             .unwrap();
+            // the ARP table of the machine running the tests must not change the results
+            service.set_neighbors(SystemTable::default(), None);
             (service, recorder, storage)
         }
 
@@ -1678,6 +1938,142 @@ mod tests {
                 .ports
                 .iter()
                 .any(|p| p.scripts.iter().any(|s| s.id == "ssl-cert")));
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn the_arp_table_adds_macs_vendors_and_silent_devices() {
+            let dir = tempfile::tempdir().unwrap();
+            let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<nmaprun scanner="nmap" args="nmap -sn -v -oX - 192.168.178.0/30" start="1795822316" version="7.993" xmloutputversion="1.05">
+<host><status state="up" reason="conn-refused" reason_ttl="0"/>
+<address addr="192.168.178.1" addrtype="ipv4"/>
+</host>
+<host><status state="down" reason="no-response" reason_ttl="0"/>
+<address addr="192.168.178.2" addrtype="ipv4"/>
+</host>
+<host><status state="down" reason="no-response" reason_ttl="0"/>
+<address addr="192.168.178.3" addrtype="ipv4"/>
+</host>
+<runstats><finished time="1795822317" elapsed="1.43" exit="success"/><hosts up="1" down="3" total="4"/>
+</runstats>
+</nmaprun>
+"#;
+            let xml_path = dir.path().join("scan.xml");
+            std::fs::write(&xml_path, xml).unwrap();
+            let nmap = fake_nmap(dir.path(), &format!("cat '{}'", xml_path.display()));
+            let (service, _, _) = service(dir.path());
+            service.set_neighbors(
+                SystemTable {
+                    hidden: false,
+                    neighbors: neighbors::parse_table(
+                        "? (192.168.178.1) at dc:39:6f:4c:f5:4c on en0 ifscope [ethernet]\n\
+                     ? (192.168.178.2) at 98:fa:9b:34:a2:b3 on en0 ifscope [ethernet]\n\
+                     ? (192.168.178.3) at (incomplete) on en0 ifscope [ethernet]\n\
+                     ? (192.168.178.9) at 98:fa:9b:00:00:09 on en0 ifscope [ethernet]\n",
+                    ),
+                },
+                Some(VendorDb::parse(
+                    "DC396F AVM Audiovisuelles Marketing\n98FA9B LCFC(Hefei) Electronics\n",
+                )),
+            );
+            let mut req = request(&["192.168.178.0/30"]);
+            req.scan_type = ScanType::Discovery;
+            let scan = service.start_with(nmap, None, req).unwrap();
+            service.wait(scan.id).await;
+            let detail = service.detail(scan.id).unwrap();
+            assert_eq!(detail.summary.status, ScanStatus::Finished);
+            assert_eq!(detail.summary.online_count, 2);
+            let hosts: Vec<[Option<&str>; 4]> = detail
+                .hosts
+                .iter()
+                .map(|h| {
+                    [
+                        h.ip.as_deref(),
+                        h.mac.as_deref(),
+                        h.vendor.as_deref(),
+                        h.reason.as_deref(),
+                    ]
+                })
+                .collect();
+            assert_eq!(
+                hosts,
+                [
+                    [
+                        Some("192.168.178.1"),
+                        Some("DC:39:6F:4C:F5:4C"),
+                        Some("AVM Audiovisuelles Marketing"),
+                        Some("conn-refused")
+                    ],
+                    [
+                        Some("192.168.178.2"),
+                        Some("98:FA:9B:34:A2:B3"),
+                        Some("LCFC(Hefei) Electronics"),
+                        Some(neighbors::ARP_REASON)
+                    ],
+                ]
+            );
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn a_hidden_arp_table_is_explained() {
+            let dir = tempfile::tempdir().unwrap();
+            let nmap = fake_nmap(
+                dir.path(),
+                &format!("cat '{}'", fixture("discovery.xml").display()),
+            );
+            let (service, _, _) = service(dir.path());
+            service.set_neighbors(
+                SystemTable {
+                    neighbors: Vec::new(),
+                    hidden: true,
+                },
+                None,
+            );
+            let mut req = request(&["127.0.0.1/30"]);
+            req.scan_type = ScanType::Discovery;
+            let scan = service.start_with(nmap, None, req).unwrap();
+            service.wait(scan.id).await;
+            let summary = service.detail(scan.id).unwrap().summary;
+            assert_eq!(summary.status, ScanStatus::Finished);
+            assert!(summary.error.unwrap().contains("Lokales Netzwerk"));
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn hosts_show_while_the_scan_runs() {
+            let dir = tempfile::tempdir().unwrap();
+            let xml = std::fs::read_to_string(fixture("localhost-tcp-sv.xml")).unwrap();
+            let head = &xml[..xml.find("<host starttime").unwrap()];
+            let head_path = dir.path().join("head.xml");
+            std::fs::write(&head_path, head).unwrap();
+            let nmap = fake_nmap(
+                dir.path(),
+                &format!("cat '{}'\nexec sleep 600", head_path.display()),
+            );
+            let (service, _, _) = service(dir.path());
+            let scan = service
+                .start_with(nmap, None, request(&["127.0.0.1"]))
+                .unwrap();
+            let mut live = Vec::new();
+            for _ in 0..500 {
+                live = service.detail(scan.id).unwrap().hosts;
+                if !live.is_empty() {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+            assert_eq!(live.len(), 1);
+            assert_eq!(live[0].ip.as_deref(), Some("127.0.0.1"));
+            assert!(live[0].id < 0);
+            let summary = service.detail(scan.id).unwrap().summary;
+            assert_eq!(summary.status, ScanStatus::Running);
+            assert_eq!(summary.online_count, 1);
+            service.stop(scan.id).unwrap();
+            service.wait(scan.id).await;
+            let detail = service.detail(scan.id).unwrap();
+            assert_eq!(detail.summary.status, ScanStatus::Stopped);
+            // what was shown stays when the scan is stopped
+            assert_eq!(detail.hosts.len(), 1);
+            assert!(detail.hosts[0].id > 0);
         }
 
         #[tokio::test(flavor = "multi_thread")]

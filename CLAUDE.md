@@ -97,6 +97,8 @@ src-tauri/src/                 Rust; nur lib.rs und commands/ kennen Tauri
   services/nmap_scripts.rs     NSE-Katalog aus dem lokalen Nmap (script.db bzw. .nse-Köpfe), Quelltext nur im Ordner
   services/nmap_profiles.rs    7 eingebaute Profile, eigene in SQLite (Migration 3), JSON- und Zenmap-.usp-Import
   services/nmap_diff.rs        Scan A gegen B: neue/weg/geänderte Hosts, Ports, Dienste, OS, MAC-Umzug
+  services/neighbors.rs        ARP-Tabelle des Systems (rein: `parse_table`, `enrich`), Hersteller aus
+                               `nmap-mac-prefixes`
   services/iperf_service.rs    Speed Test: Config prüfen, Argumente, iPerf3 über ProcessManager, lokaler Server, Export
   services/iperf_parser.rs     --json-stream (≥ 3.16) und Text-Fallback; Zusammenfassung (Avg/Max/Min, Jitter, Verlust)
   services/iperf_store.rs      Migration 4: speed_tests, speed_test_intervals, speed_test_profiles
@@ -148,6 +150,19 @@ docs/                          architecture.md (Schichten, Commands, Events, Sch
   `ProcessManager::spawn_observed` reicht jede Zeile ungekürzt (bis 1 MiB) an den Dienst; das XML geht auf Platte
   (höchstens 64 MiB), gespeichert werden nur Hosts mit Status `up`. Roh-XML bis 256 KiB in der Zeile, sonst
   `<app-data>/scans/<id>.xml`. Beim Start werden „laufende“ Scans eines früheren App-Laufs als fehlgeschlagen markiert.
+  Während des Laufs liest `follow` jeden `<hosthint>`- (nach der Host-Erkennung) und `<host>`-Block (nach dem
+  Portscan des Hosts) mit (`live_host`) und hält die Online-Hosts im Speicher (`Running.hosts`, negative ids);
+  `detail` und die Zahlen der Zusammenfassung zeigen sie, gespeichert wird erst am Ende. Ein gestoppter Scan behält
+  die gezeigten Hosts. Das Frontend lädt nach `scanner://updated` mit geänderter Online-/Portzahl die Hosts neu
+  (`LIVE_RELOAD_MS`, einmal je Schwall) und behält den gewählten Host über seine Adresse.
+- **ARP-Tabelle (MAC ohne Root):** Ohne Rechte macht Nmap kein ARP, also fehlen MAC und Hersteller. Nach jedem
+  IPv4-Scan liest `neighbors::read_system` die Tabelle des Systems (macOS/BSD `/usr/sbin/arp -an`, Windows
+  `System32\ARP.EXE -a`, Linux `/proc/net/arp`) und `enrich` ergänzt fehlende MACs; Hersteller aus Nmaps
+  `nmap-mac-prefixes` (längster Block, zufällige MACs ohne). Ein Host, den Nmap ohne Antwort meldete, wird nur dann
+  `up` mit `reason = "arp-cache"`, wenn Nmap selbst kein ARP gemacht hat (kein Host mit MAC); nie Adressen außerhalb
+  der von Nmap gemeldeten. macOS gibt Apps ohne Freigabe „Lokales Netzwerk“ eine leere Tabelle (auch keine MACs in
+  `netstat`): dann `hidden` und der Scan trägt einen Hinweis. `src-tauri/Info.plist` setzt
+  `NSLocalNetworkUsageDescription`. Tests fixieren die Tabelle (`ScannerService::set_neighbors`).
 - **Profile, NSE, Vergleich (Prompt 002):** Eingebaute Profile stehen im Code (`builtin:<slug>`, schreibgeschützt),
   eigene in `scan_profiles` (`user:<id>`). Import liest unser JSON (`format: network-commander-scan-profiles`) oder
   Zenmap-`.usp`; eine Kommandozeile wird nie gespeichert, sondern Flag für Flag übersetzt, Unbekanntes (`-oN`, `-iL`,
@@ -273,6 +288,6 @@ docs/                          architecture.md (Schichten, Commands, Events, Sch
 - Fremddaten (Ausgabe externer Programme) nie per `innerHTML`.
 - Kein Commit, kein Push ohne Rückfrage. Vor Abschluss `pnpm check`.
 - Nur von Hand prüfbar: nativer Dateidialog, Fensterrahmen-Farbe, Start aus dem Finder (kurzer `PATH`), echte
-  Capture-Rechte, echter Zabbix-Server. E2E gegen die echte App (tauri-driver, nur Linux/Windows) ist geplant,
+  Capture-Rechte, echter Zabbix-Server, macOS-Freigabe „Lokales Netzwerk“ (ARP-Tabelle). E2E gegen die echte App (tauri-driver, nur Linux/Windows) ist geplant,
   nicht umgesetzt: `prompts/done/013-e2e-performance-polish-plattform.design.md`.
 - Fehlertexte: jeder `ErrorCode` braucht Text und nächsten Schritt in `core/errors/app-error.ts` (`NEXT_STEP`).

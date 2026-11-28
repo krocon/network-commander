@@ -184,11 +184,11 @@ const CATEGORIES: readonly ServiceCategory[] = [
             </div>
             <div>
               <dt>Online</dt>
-              <dd>{{ scan.status === 'running' ? '–' : scan.onlineCount }}</dd>
+              <dd>{{ scan.onlineCount }}</dd>
             </div>
             <div>
               <dt>Offene Ports</dt>
-              <dd>{{ scan.status === 'running' ? '–' : scan.openPortCount }}</dd>
+              <dd>{{ scan.openPortCount }}</dd>
             </div>
             <div>
               <dt>Dauer</dt>
@@ -250,6 +250,17 @@ const CATEGORIES: readonly ServiceCategory[] = [
               </button>
             }
           </div>
+          @if (scan.status === 'running') {
+            <p class="dim live" role="status">
+              @if (store.hosts().length === 0) {
+                Noch kein Gerät gemeldet. Nmap meldet Geräte, sobald es sie gefunden hat; Ports und
+                Dienste folgen, wenn ein Gerät fertig geprüft ist.
+              } @else {
+                Zwischenstand: {{ store.hosts().length }} Geräte gefunden. Ports und Dienste kommen
+                hinzu, sobald ein Gerät fertig geprüft ist.
+              }
+            </p>
+          }
           <app-data-table
             class="table"
             label="Hosts"
@@ -330,6 +341,9 @@ const CATEGORIES: readonly ServiceCategory[] = [
       display: flex;
       flex-direction: column;
       gap: 8px;
+    }
+    .live {
+      margin: 0;
     }
     .bar,
     .filters {

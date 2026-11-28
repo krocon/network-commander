@@ -14,7 +14,14 @@ import { formatDateTime } from '../../shared/format';
 import { Icon } from '../../shared/icon';
 import { StatusBadge } from '../../shared/status-badge';
 import { TextViewer } from '../../shared/text-viewer';
-import { PortRow, deviceTypeLabel, hostAddress, portRows, portStateKind } from './scanner-logic';
+import {
+  PortRow,
+  deviceTypeLabel,
+  hostAddress,
+  portRows,
+  portStateKind,
+  reasonText,
+} from './scanner-logic';
 import { NetworkScannerStore } from './scanner.store';
 
 type Tab = 'overview' | 'ports' | 'os' | 'scripts' | 'trace' | 'raw';
@@ -77,7 +84,7 @@ type Tab = 'overview' | 'ports' | 'os' | 'scripts' | 'trace' | 'raw';
             <dt>Offene Ports</dt>
             <dd>{{ host().openPortCount }} von {{ host().ports.length }} geprüften</dd>
             <dt>Grund</dt>
-            <dd>{{ host().reason ?? '–' }}</dd>
+            <dd>{{ reason() }}</dd>
             <dt>Zuletzt gesehen</dt>
             <dd>{{ host().lastSeen > 0 ? time(host().lastSeen) : '–' }}</dd>
           </dl>
@@ -322,6 +329,7 @@ export class HostDetail {
 
   protected readonly address = computed(() => hostAddress(this.host()));
   protected readonly device = computed(() => deviceTypeLabel(this.host().deviceType));
+  protected readonly reason = computed(() => reasonText(this.host().reason));
   protected readonly ports = computed<PortRow[]>(() => portRows(this.host().ports));
   protected readonly osColumns: readonly DataColumn<{
     name: string;
