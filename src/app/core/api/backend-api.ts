@@ -3,6 +3,8 @@ import { call, hasBackend } from '../backend/call';
 import { subscribe, Unsubscribe } from '../backend/events';
 import {
   AppEvent,
+  InstallPlan,
+  InstallStatus,
   OutputSnapshot,
   ProcessInfo,
   ProcessOutput,
@@ -122,6 +124,12 @@ export abstract class BackendApi {
   abstract detectTools(): Promise<ToolStatus[]>;
   abstract setToolPath(tool: ToolId, path: string | null): Promise<ToolStatus>;
   abstract pickToolPath(): Promise<string | null>;
+  /** What installing `tools` (`undefined` = every missing tool) would run. */
+  abstract getToolInstallPlan(tools?: ToolId[]): Promise<InstallPlan>;
+  /** Starts an installation in the background (only with `confirmed: true`). */
+  abstract startToolInstall(tools: ToolId[], confirmed: boolean): Promise<InstallStatus>;
+  abstract stopToolInstall(): Promise<InstallStatus>;
+  abstract getToolInstallStatus(): Promise<InstallStatus>;
 
   abstract listProcesses(): Promise<ProcessInfo[]>;
   abstract stopProcess(id: number): Promise<void>;
@@ -304,6 +312,7 @@ export abstract class BackendApi {
   ): Promise<GlobalSearchHit[]>;
 
   abstract onProcessState(handler: (info: ProcessInfo) => void): Promise<Unsubscribe>;
+  abstract onToolInstall(handler: (status: InstallStatus) => void): Promise<Unsubscribe>;
   abstract onProcessOutput(handler: (output: ProcessOutput) => void): Promise<Unsubscribe>;
   abstract onAppEvent(handler: (event: AppEvent) => void): Promise<Unsubscribe>;
   abstract onScannerUpdated(handler: (scan: ScanSummary) => void): Promise<Unsubscribe>;
@@ -328,6 +337,12 @@ export class TauriBackendApi extends BackendApi {
   setToolPath = (tool: ToolId, path: string | null) =>
     call<ToolStatus>('tool_set_path', { tool, path });
   pickToolPath = () => call<string | null>('tool_pick_path');
+  getToolInstallPlan = (tools?: ToolId[]) =>
+    call<InstallPlan>('tools_install_plan', { tools: tools ?? null });
+  startToolInstall = (tools: ToolId[], confirmed: boolean) =>
+    call<InstallStatus>('tools_install_start', { tools, confirmed });
+  stopToolInstall = () => call<InstallStatus>('tools_install_stop');
+  getToolInstallStatus = () => call<InstallStatus>('tools_install_status');
 
   listProcesses = () => call<ProcessInfo[]>('process_list');
   stopProcess = (id: number) => call<void>('process_stop', { id });
@@ -511,6 +526,8 @@ export class TauriBackendApi extends BackendApi {
     call<GlobalSearchHit[]>('global_search', { query, projectId, limit });
 
   onProcessState = (handler: (info: ProcessInfo) => void) => subscribe('process://state', handler);
+  onToolInstall = (handler: (status: InstallStatus) => void) =>
+    subscribe('tools://install', handler);
   onProcessOutput = (handler: (output: ProcessOutput) => void) =>
     subscribe('process://output', handler);
   onAppEvent = (handler: (event: AppEvent) => void) => subscribe('events://new', handler);

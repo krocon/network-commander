@@ -82,6 +82,12 @@ Migrationen laufen der Reihe nach und nur angehängt; eine neuere Datenbank wird
   (Homebrew-Cask, Linux ohne `pkexec`), wird nur als Befehl angezeigt. Ein Lauf gleichzeitig, 15 min je Paket,
   Installer-Prozesse sind nicht neu startbar (`ProcessSpec.no_restart`). Design:
   `prompts/done/014-tool-installer-backend.design.md`.
+  Oberfläche (015, Tools & Integrations): `tools_install_plan` liefert Paketmanager, Schritte (`direct`,
+  `elevated_prompt`, `manual_terminal`) und die Befehle zum Kopieren; das Frontend zeigt sie nur als Text an und
+  startet erst nach Klick **und** Bestätigung im Dialog (`tools_install_start` mit `confirmed: true`, nur die
+  `ToolId`s der ausführbaren Schritte). Fortschritt kommt über `tools://install` in den `ToolsStore` (root, übersteht
+  Seitenwechsel); die Live-Ausgabe zeigt das Prozess-Panel. Am Ende übernimmt der Store die Erkennung aus
+  `InstallStatus.tools` und lädt den Plan neu.
 - **Webview-Rechte:** Capabilities nur fürs Hören von Events; Dialoge, Dateien, Prozesse, HTTP, Opener nur aus Rust.
   CSP ohne Lockerung außer `wasm-unsafe-eval` (editlicious) und `style-src`-Nonces aus (Angular-Styles).
 - **Secrets:** nur OS-Schlüsselbund (`keyring`); `Secret` maskiert sich in `Debug`/`Display`, wird beim Drop

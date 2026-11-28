@@ -146,7 +146,7 @@ export class App {
     // processes first: the detection below starts some
     void this.processes
       .init()
-      .then(() => Promise.all([this.events.init(), this.system.init()]))
+      .then(() => Promise.all([this.events.init(), this.system.init(), this.tools.init()]))
       .then(() => this.tools.detect());
   }
 
