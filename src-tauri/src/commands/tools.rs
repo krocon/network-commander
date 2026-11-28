@@ -1,4 +1,5 @@
 use crate::error::AppResult;
+use crate::models::installer::{InstallPlan, InstallStatus};
 use crate::models::{ToolId, ToolStatus};
 use crate::AppState;
 use tauri::{AppHandle, State};
@@ -30,4 +31,36 @@ pub async fn tool_pick_path(app: AppHandle) -> Option<String> {
         .set_title("Programmdatei wählen")
         .blocking_pick_file()?;
     picked.into_path().ok().map(|p| p.display().to_string())
+}
+
+/// What installing `tools` (`null` = every missing tool) would run, and what needs a terminal.
+#[tauri::command]
+pub async fn tools_install_plan(
+    state: State<'_, AppState>,
+    tools: Option<Vec<ToolId>>,
+) -> AppResult<InstallPlan> {
+    state.tool_installer.plan(tools).await
+}
+
+/// Installs `tools` with the system package manager; only with `confirmed: true`. Runs in the
+/// background, progress as event `tools://install`.
+#[tauri::command]
+pub async fn tools_install_start(
+    state: State<'_, AppState>,
+    tools: Vec<ToolId>,
+    confirmed: bool,
+) -> AppResult<InstallStatus> {
+    state.tool_installer.start(tools, confirmed).await
+}
+
+/// Cancels the running installation.
+#[tauri::command]
+pub async fn tools_install_stop(state: State<'_, AppState>) -> AppResult<InstallStatus> {
+    state.tool_installer.stop()
+}
+
+/// The state of the installer (last run).
+#[tauri::command]
+pub async fn tools_install_status(state: State<'_, AppState>) -> AppResult<InstallStatus> {
+    Ok(state.tool_installer.status())
 }

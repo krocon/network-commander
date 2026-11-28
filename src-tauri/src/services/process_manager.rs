@@ -52,6 +52,9 @@ pub struct ProcessSpec {
     /// Stdout only goes to the observer: not kept, not sent to the process panel (large machine
     /// output such as TShark fields). Stderr is kept as usual.
     pub observe_only: bool,
+    /// `restart` refuses it: a run that needed a confirmation (an installation) must not be
+    /// repeated from the process panel without one.
+    pub no_restart: bool,
 }
 
 impl ProcessSpec {
@@ -396,6 +399,11 @@ impl ProcessManager {
             .ok_or_else(|| unknown(id))?
             .spec
             .clone();
+        if spec.no_restart {
+            return Err(AppError::invalid(
+                "this process cannot be restarted from here; start it again where it came from",
+            ));
+        }
         self.stop(id)?;
         self.wait(id).await?;
         self.spawn(spec)
@@ -721,6 +729,22 @@ mod tests {
                 ..Default::default()
             };
             assert_eq!(manager.spawn(spec).unwrap_err().code, ErrorCode::NotFound);
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn a_process_marked_no_restart_is_not_restarted() {
+            let (manager, _) = manager();
+            let spec = ProcessSpec {
+                no_restart: true,
+                ..sh("exit 0")
+            };
+            let info = manager.spawn(spec).unwrap();
+            manager.wait(info.id).await.unwrap();
+            assert_eq!(
+                manager.restart(info.id).await.unwrap_err().code,
+                ErrorCode::InvalidInput
+            );
+            assert_eq!(manager.list().len(), 1);
         }
 
         #[tokio::test(flavor = "multi_thread")]

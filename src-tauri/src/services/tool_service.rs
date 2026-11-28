@@ -3,7 +3,7 @@
 //! A tool is looked for in the configured path, else in `PATH` and the usual install folders of
 //! the platform (an app started from the Finder or the Start menu has a short `PATH`). Its version
 //! comes from running it with `--version` through the process manager. Nothing is installed or
-//! downloaded here.
+//! downloaded here (that is `tool_installer`, on an explicit request only).
 
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::models::{now_ms, NewEvent, Severity, ToolId, ToolStatus};
@@ -87,6 +87,15 @@ fn usual_dirs() -> Vec<PathBuf> {
                 }
             }
         }
+        // winget links portable packages (iPerf3) here; the new `PATH` only reaches new processes
+        if let Some(local) = std::env::var_os("LOCALAPPDATA") {
+            dirs.push(
+                Path::new(&local)
+                    .join("Microsoft")
+                    .join("WinGet")
+                    .join("Links"),
+            );
+        }
     } else {
         for d in [
             "/usr/local/bin",
@@ -125,7 +134,7 @@ fn file_name(executable: &str) -> String {
 }
 
 #[cfg(unix)]
-fn is_executable(path: &Path) -> bool {
+pub fn is_executable(path: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
     path.metadata()
         .map(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
@@ -133,7 +142,7 @@ fn is_executable(path: &Path) -> bool {
 }
 
 #[cfg(not(unix))]
-fn is_executable(path: &Path) -> bool {
+pub fn is_executable(path: &Path) -> bool {
     path.is_file()
 }
 
@@ -215,10 +224,15 @@ impl ToolService {
     }
 
     pub async fn detect_all(&self) -> AppResult<Vec<ToolStatus>> {
-        let dirs = search_dirs(std::env::var_os("PATH").as_deref());
+        self.detect_all_in(&search_dirs(std::env::var_os("PATH").as_deref()))
+            .await
+    }
+
+    /// All tools, looked for in `dirs` (configured paths still win).
+    pub async fn detect_all_in(&self, dirs: &[PathBuf]) -> AppResult<Vec<ToolStatus>> {
         let mut out = Vec::with_capacity(ToolId::ALL.len());
         for id in ToolId::ALL {
-            out.push(self.detect_in(id, &dirs).await?);
+            out.push(self.detect_in(id, dirs).await?);
         }
         Ok(out)
     }
