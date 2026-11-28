@@ -19,6 +19,7 @@ use crate::services::process_manager::ProcessManager;
 use crate::services::reports_service::ReportsService;
 use crate::services::secrets::KeyringSecretStore;
 use crate::services::storage_service::Storage;
+use crate::services::tool_installer::ToolInstallerService;
 use crate::services::tool_service::ToolService;
 use crate::services::topology_service::TopologyService;
 use crate::services::tshark_service::CaptureService;
@@ -44,6 +45,7 @@ pub struct AppState {
     pub storage: Arc<Storage>,
     pub processes: ProcessManager,
     pub tools: ToolService,
+    pub tool_installer: ToolInstallerService,
     pub events: EventLog,
     pub scanner: ScannerService,
     pub iperf: IperfService,
@@ -133,6 +135,12 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let processes = ProcessManager::new(notifier.clone());
     let events = EventLog::new(storage.clone(), notifier.clone());
     let tools = ToolService::new(storage.clone(), processes.clone(), events.clone());
+    let tool_installer = ToolInstallerService::new(
+        tools.clone(),
+        processes.clone(),
+        events.clone(),
+        notifier.clone(),
+    );
     let scanner = ScannerService::new(
         storage.clone(),
         processes.clone(),
@@ -178,6 +186,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         storage,
         processes,
         tools,
+        tool_installer,
         events,
         scanner,
         iperf,
@@ -217,6 +226,10 @@ pub fn run() {
             commands::tools::tools_detect,
             commands::tools::tool_set_path,
             commands::tools::tool_pick_path,
+            commands::tools::tools_install_plan,
+            commands::tools::tools_install_start,
+            commands::tools::tools_install_stop,
+            commands::tools::tools_install_status,
             commands::processes::process_list,
             commands::processes::process_stop,
             commands::processes::process_restart,
@@ -332,6 +345,8 @@ pub fn run() {
                 // no child process outlives the app
                 if let Some(state) = handle.try_state::<AppState>() {
                     state.automation.shutdown();
+                    // no package manager keeps running unseen
+                    state.tool_installer.shutdown();
                     // TShark finishes its files before everything else is stopped
                     tauri::async_runtime::block_on(async {
                         state.capture.shutdown().await;

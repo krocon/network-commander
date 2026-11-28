@@ -1,6 +1,7 @@
 //! DTOs shared with the frontend. `src/app/core/models/` mirrors them (camelCase on the wire).
 
 pub mod capture;
+pub mod installer;
 pub mod iperf;
 pub mod project;
 pub mod reports;
@@ -48,7 +49,7 @@ impl ToolId {
 }
 
 /// What tool detection found for one tool.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ToolStatus {
     pub id: ToolId,

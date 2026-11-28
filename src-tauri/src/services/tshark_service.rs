@@ -729,6 +729,7 @@ impl CaptureService {
             args,
             env: vec![("LC_ALL".into(), "C".into())],
             observe_only: true,
+            no_restart: false,
         }
     }
 
@@ -748,6 +749,7 @@ impl CaptureService {
             args,
             env: vec![("LC_ALL".into(), "C".into())],
             observe_only: true,
+            no_restart: false,
         };
         let (tx, mut rx) = mpsc::unbounded_channel();
         let info = self.inner.processes.spawn_observed(spec, Some(tx))?;

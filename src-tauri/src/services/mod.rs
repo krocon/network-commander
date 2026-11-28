@@ -23,6 +23,7 @@ pub mod scan_store;
 pub mod search_service;
 pub mod secrets;
 pub mod storage_service;
+pub mod tool_installer;
 pub mod tool_service;
 pub mod topology_service;
 pub mod tshark_parse;

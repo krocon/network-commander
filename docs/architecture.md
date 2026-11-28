@@ -35,7 +35,7 @@ Notifier, SecretStore) übergeben und sind ohne Tauri testbar.
 |---|---|
 | system | `system_info`, `set_window_chrome` |
 | settings | `settings_load`, `settings_save` |
-| tools | `tools_detect`, `tool_set_path`, `tool_pick_path` |
+| tools | `tools_detect`, `tool_set_path`, `tool_pick_path`, `tools_install_plan`, `tools_install_start`, `tools_install_stop`, `tools_install_status` |
 | processes | `process_list`, `process_stop`, `process_restart`, `process_output`, `process_clear_finished` |
 | events | `events_list`, `events_mark_read` |
 | files | `file_save_text` |
@@ -51,7 +51,7 @@ Notifier, SecretStore) übergeben und sind ohne Tauri testbar.
 
 `process://state`, `process://output`, `events://new`, `scanner://updated`, `iperf://state`, `iperf://interval`,
 `iperf://server`, `iperf://schedule`, `iperf://series`, `capture://state`, `capture://stats`,
-`capture://packets-added`.
+`capture://packets-added`, `tools://install`.
 
 ## SQLite-Schema (`<app-data>/network-commander.sqlite`, `PRAGMA user_version`)
 
@@ -75,6 +75,13 @@ Migrationen laufen der Reihe nach und nur angehängt; eine neuere Datenbank wird
 - **Keine Shell:** `ProcessManager::spawn(ProcessSpec)` ist der einzige Weg zu `Command::new` (absoluter Programmpfad,
   Argumentliste). Programme kommen nur aus der Tool Detection (bekannte Namen) oder einem geprüften eigenen Pfad.
   Alle Ziele, Ports, Filter, Skriptnamen werden per Whitelist geprüft und als eigenes Argument übergeben.
+- **Tool-Installer (014):** nur auf `tools_install_start` mit `confirmed: true`; das Frontend schickt nur `ToolId`s.
+  Paketnamen, Flags und Umgebung sind Konstanten in `tool_installer.rs`, das Programm ist der gefundene Paketmanager
+  (`brew`, `winget`) bzw. `pkexec` mit absolutem Paketmanager-Pfad (apt-get über `/usr/bin/env DEBIAN_FRONTEND=…`).
+  Die App erhöht keine Rechte selbst und sieht keine Passwörter (Polkit/UAC fragen); was ein Terminal braucht
+  (Homebrew-Cask, Linux ohne `pkexec`), wird nur als Befehl angezeigt. Ein Lauf gleichzeitig, 15 min je Paket,
+  Installer-Prozesse sind nicht neu startbar (`ProcessSpec.no_restart`). Design:
+  `prompts/done/014-tool-installer-backend.design.md`.
 - **Webview-Rechte:** Capabilities nur fürs Hören von Events; Dialoge, Dateien, Prozesse, HTTP, Opener nur aus Rust.
   CSP ohne Lockerung außer `wasm-unsafe-eval` (editlicious) und `style-src`-Nonces aus (Angular-Styles).
 - **Secrets:** nur OS-Schlüsselbund (`keyring`); `Secret` maskiert sich in `Debug`/`Display`, wird beim Drop
@@ -83,8 +90,9 @@ Migrationen laufen der Reihe nach und nur angehängt; eine neuere Datenbank wird
   `LIKE … ESCAPE '\'`.
 - **Dateien:** Speicherziele nur aus dem nativen Dialog; Exporte nie über Datenbank oder Mitschnitte, atomar über
   `.part` + `rename`. Fremddaten nie per `innerHTML`.
-- **Prozesse beenden:** `kill_on_drop`, beim App-Ende zuerst Mitschnitte (SIGINT, Datei sauber schließen), dann
-  Automation, Zabbix, alle Prozesse (Mess-Test `measure_parallel_processes`: keine Kindprozesse bleiben).
+- **Prozesse beenden:** `kill_on_drop`, beim App-Ende Automation und Tool-Installer anhalten, dann Mitschnitte
+  (SIGINT, Datei sauber schließen), Zabbix, alle Prozesse. Ein per `pkexec`/UAC erhöhter Installer lässt sich nicht
+  beenden; er läuft zu Ende (Mess-Test `measure_parallel_processes`: keine Kindprozesse bleiben).
 
 ## Abhängigkeiten (Rust) und warum
 

@@ -9,7 +9,7 @@
 **Phase 1 (Grundgerüst)**, **Network Scanner (001–002)**, **Speed Test (003–004)**, **Packet Analyzer (005–007)**,
 **Network Monitoring (008–009)**, **Network Topology (010)**,
 **Dashboard/Projekte/Suche (011)** und **Reports & History (012)** – alle neun Module
-sind umgesetzt. `module-status` bleibt als
+sind umgesetzt. **Tool-Installer (014)**: Backend fertig, Oberfläche folgt mit `prompts/015-tool-installer-ui-integration.md`. `module-status` bleibt als
 Rückfall für Module ohne Seite (derzeit keins). Erledigte Prompts liegen in
 `prompts/done/`.
 
@@ -84,6 +84,8 @@ src-tauri/src/                 Rust; nur lib.rs und commands/ kennen Tauri
                                capture (dünn)
   services/process_manager.rs  zentrale Prozessverwaltung (Start, Stop, Restart, Ausgabe, Zeitlimit)
   services/tool_service.rs     Tool Detection (PATH + übliche Ordner, eigener Pfad, Version)
+  services/tool_installer.rs   Tool-Installer: Paketmanager finden, Plan (rein: `build_plan`), Whitelist, Lauf über
+                               ProcessManager, Abbruch, Re-Detect; DTOs in models/installer.rs
   services/storage_service.rs  SQLite: Migrationen, settings, tool_config, events
   services/nmap_service.rs     Scanner: ScanRequest prüfen, Argumente bauen, Nmap über ProcessManager, XML mitlesen
   services/nmap_xml.rs         quick-xml-Parser für -oX (Hosts, Ports, OS, Skripte, Traceroute), Fortschritt, Rechte
@@ -116,7 +118,8 @@ src-tauri/src/                 Rust; nur lib.rs und commands/ kennen Tauri
   services/export_service.rs   CSV/JSON/XML/PDF (krilla, Ubuntu-Schrift eingebettet), PCAPNG-Kopie, atomar, Zielschutz
   services/event_log.rs        Ereignis speichern und melden in einem Schritt
   services/mod.rs              Trait Notifier (Events ans Frontend), Recorder für Tests
-  models.rs, models/scanner.rs DTOs, AppError (error.rs)
+  models.rs, models/*.rs       DTOs (scanner, iperf, capture, zabbix, topology, project, reports, installer),
+                               AppError (error.rs)
 scripts/                       check-contrast.mjs, theme-lib.mjs, flaky-hunt.mjs
 docs/                          architecture.md (Schichten, Commands, Events, Schema, Sicherheit), roadmap.md, themes.md
 .github/workflows/ci.yml       pnpm check auf macOS, Ubuntu, Windows (+ flaky-hunt)
@@ -208,8 +211,18 @@ docs/                          architecture.md (Schichten, Commands, Events, Sch
 - **Tool Detection:** `PATH`, dann übliche Ordner je Plattform (eine aus dem Finder gestartete App hat einen kurzen
   `PATH`). Version über `--version` mit 10 s Zeitlimit. **Wireshark wird nie gestartet** (GUI): Version vom TShark im
   selben Ordner. Ein eigener Pfad muss absolut, ausführbar und wie das Werkzeug benannt sein, damit die Einstellung
-  kein Weg ist, ein anderes Programm zu starten. Nichts wird heruntergeladen oder installiert; die Seite nennt Quelle
-  und üblichen Paketmanager-Befehl als Text.
+  kein Weg ist, ein anderes Programm zu starten. Von selbst wird nichts heruntergeladen oder installiert; die Seite
+  nennt Quelle und üblichen Paketmanager-Befehl als Text. Windows: auch `%LOCALAPPDATA%\Microsoft\WinGet\Links`.
+- **Tool-Installer (014):** siehe `prompts/done/014-tool-installer-backend.design.md`. Nur mit `confirmed: true`, das
+  Frontend schickt nur `ToolId`s; Pakete, Flags und Umgebung sind Konstanten (`package()`), das Programm ist der
+  gefundene Paketmanager bzw. `pkexec` + absoluter Pfad. macOS `brew` (`NONINTERACTIVE=1`, `HOMEBREW_NO_AUTO_UPDATE=1`;
+  Cask `wireshark-app` nur als Terminal-Befehl), Windows `winget` (tshark+wireshark = ein Paket, ein Prozess;
+  Sonder-Exit-Codes in `interpret_exit`), Linux `pkexec` + apt-get/dnf/pacman/zypper (apt über `/usr/bin/env
+  DEBIAN_FRONTEND=noninteractive`, weil `pkexec` die Umgebung leert; ohne `pkexec` nur `sudo`-Befehl). Ein Lauf
+  gleichzeitig, Pakete nacheinander, ein Prozess je Paket (unter Linux je Paket eine Polkit-Abfrage), 15 min je Paket,
+  danach immer `detect_all` und ein Ereignis `tool_install_finished`; Event `tools://install`. Installer-Prozesse
+  haben `ProcessSpec.no_restart` (kein Neustart aus dem Prozess-Panel ohne Bestätigung). Ein erhöhter Prozess (root
+  nach `pkexec`, UAC) lässt sich nicht beenden: `cancelPending`, es startet kein weiteres Paket.
 - **SQLite (`rusqlite` bundled)** in `<app-data>/network-commander.sqlite`, Migrationen über `PRAGMA user_version`
   (eine neuere Datenbank wird abgelehnt, nicht „repariert“). Extension-Loading ist per `src-tauri/.cargo/config.toml`
   nicht gebaut. Einstellungen des Frontends sind ein JSON-Dokument (`settings`), höchstens 256 KiB; `mergeSettings`
