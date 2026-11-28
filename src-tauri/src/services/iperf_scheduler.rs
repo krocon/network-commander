@@ -620,8 +620,6 @@ impl Automation {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::iperf::{SpeedTestMode, SpeedTestProfileDraft, SpeedTestStatus};
-    use crate::services::iperf_service::tests::config;
 
     #[test]
     fn a_due_schedule_moves_to_its_next_slot_without_catching_up() {
@@ -638,6 +636,8 @@ mod tests {
     #[cfg(unix)]
     mod unix {
         use super::*;
+        use crate::models::iperf::{SpeedTestMode, SpeedTestProfileDraft, SpeedTestStatus};
+        use crate::services::iperf_service::tests::config;
         use crate::services::iperf_service::tests::unix::service;
         use std::os::unix::fs::PermissionsExt;
         use std::path::Path;
