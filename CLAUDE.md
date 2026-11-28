@@ -259,8 +259,10 @@ docs/                          architecture.md (Schichten, Commands, Events, Sch
 - **CSP:** `dangerousDisableAssetCspModification: ["style-src"]` ist nötig, sonst ergänzt Tauri Nonces und Angulars
   Komponenten-Styles fehlen. Capabilities des Fensters: nur Events hören; Dialog, Dateien, Prozesse nur aus Rust.
 - **Abhängigkeiten:** pnpm 12 lehnt Pakete ab, die jünger als einen Tag sind (`minimumReleaseAge`), und führt keine
-  Build-Skripte von Abhängigkeiten aus (`ERR_PNPM_IGNORED_BUILDS` am Ende von `pnpm install` ist erwartet; Build und
-  Tests laufen ohne sie). Beides bleibt so.
+  Build-Skripte von Abhängigkeiten aus (Build und Tests laufen ohne sie). Beides bleibt so. Die bekannten Pakete mit
+  Build-Skript stehen in `pnpm-workspace.yaml` unter `allowBuilds: false`, sonst endet `pnpm install` mit
+  `ERR_PNPM_IGNORED_BUILDS` (Exit 1, bricht die CI ab). Ein neues Paket mit Build-Skript lässt die Installation wieder
+  scheitern: prüfen und bewusst eintragen, nicht pauschal erlauben.
 
 ## Arbeitsweise
 

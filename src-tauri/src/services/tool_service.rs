@@ -377,7 +377,6 @@ impl ToolService {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::services::testing::Recorder;
 
     #[test]
     fn every_tool_has_a_definition() {
@@ -420,6 +419,7 @@ mod tests {
     #[cfg(unix)]
     mod unix {
         use super::*;
+        use crate::services::testing::Recorder;
         use std::os::unix::fs::PermissionsExt;
 
         fn script(dir: &Path, name: &str, body: &str) -> PathBuf {

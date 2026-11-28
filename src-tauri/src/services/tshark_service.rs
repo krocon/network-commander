@@ -145,6 +145,8 @@ fn fields_args(columns: &PacketColumns) -> Vec<String> {
 
 /// Whether this user may capture live, by platform. Nothing is changed.
 pub fn check_permission(interfaces: &[CaptureInterface]) -> CapturePermission {
+    // Windows always answers from the Npcap check below; the count is for the other systems.
+    #[cfg_attr(windows, allow(unused_variables))]
     let real = interfaces
         .iter()
         .filter(|i| i.kind != crate::models::capture::InterfaceKind::Extcap)

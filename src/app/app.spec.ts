@@ -68,7 +68,9 @@ describe('App', () => {
     ]);
     expect(links.filter((a) => a.querySelector('.phase')).length).toBe(0);
     await vi.waitFor(() => expect(el.querySelector('app-dashboard-page')).not.toBeNull());
-    expect(el.querySelector('a.active .label')?.textContent).toBe('Dashboard');
+    await vi.waitFor(() =>
+      expect(el.querySelector('a.active .label')?.textContent).toBe('Dashboard'),
+    );
   });
 
   it('detects the tools at the start and shows how many there are', async () => {
@@ -96,11 +98,14 @@ describe('App', () => {
     await vi.waitFor(() => expect(el.querySelector('app-network-scanner-page')).not.toBeNull());
     const page = el.querySelector('app-network-scanner-page')!;
     await vi.waitFor(() => expect(api.commands).toContain('scanner_list 200 0'));
-    const start = [...page.querySelectorAll('button')].find((b) =>
-      b.textContent?.includes('Scan starten'),
-    );
-    expect(start?.disabled).toBe(true);
-    expect(page.textContent).toContain('Noch kein Scan gespeichert');
+    // the host element and the list request exist before the template is drawn (next tick):
+    // wait for the button itself, not only for the page (flaky on slow CI runners)
+    const start = () =>
+      [...page.querySelectorAll('button')].find((b) => b.textContent?.includes('Scan starten'));
+    await vi.waitFor(() => expect(start()).toBeDefined());
+    // disabled before and after tool detection: no target, no authorization yet
+    expect(start()?.disabled).toBe(true);
+    await vi.waitFor(() => expect(page.textContent).toContain('Noch kein Scan gespeichert'));
   });
 
   it('opens the process panel by key and remembers it', async () => {
