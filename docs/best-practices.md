@@ -138,7 +138,7 @@ Unsere Ergänzungen und Abweichungen:
   Reines Rust ohne Systembibliotheken bevorzugen (kein OpenSSL: rustls mit `ring`).
 - **Texte stehen in Katalogen** (Prompt 017): je Feature `*-texts.ts` (Englisch, die Quelle) und `*-texts.de.ts`
   (Deutsch, typgeprüft gegen das Englische), gebaut mit `translatable()` aus `core/i18n/i18n.ts`. Kein Text im
-  Template, kein deutscher Text außerhalb von `*.de.ts` – `pnpm texts` prüft das.
+  Template, kein deutscher Text außerhalb von `*.de.ts`.
 - **Texte nie beim Laden eines Moduls kopieren** (`const X = TEXTS.y`, Tabellen mit `label: TEXTS.y`): Die Sprache
   wechselt zur Laufzeit. Gelesen wird im Template, in `computed`s oder in Funktionen; Tabellen halten Schlüssel,
   Getter oder Funktionen. Zahlen und Datum über `locale()`.

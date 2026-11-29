@@ -1,6 +1,6 @@
 [package]
 name = "network-commander"
-version = "0.1.0"
+version = "0.2.0"
 description = "Fast, simple LAN scanner: every device of the local network with MAC, vendor and names"
 authors = ["Marc Kronberg"]
 license = "MIT"
