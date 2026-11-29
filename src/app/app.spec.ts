@@ -228,6 +228,46 @@ describe('App', () => {
     expect(api.savedFiles[0].name).toMatch(/^Geraete-\d{12}\.csv$/);
   });
 
+  it('copies the chosen rows with ⌘C, their addresses with ⇧⌘C and from the native menu', async () => {
+    api.settings = { scanOnStart: false };
+    api.state = scanState(devices);
+    await create();
+    await vi.waitFor(() =>
+      expect(el.querySelector('app-device-detail h2')?.textContent).toContain('fritz.box'),
+    );
+    press('c', 'KeyC');
+    await vi.waitFor(() => expect(api.copied).toHaveLength(1));
+    expect(api.copied[0].split('\t')).toContain('192.168.178.1');
+    expect(api.copied[0]).toContain('fritz.box');
+    expect(api.copied[0]).not.toContain('\n');
+    await vi.waitFor(() =>
+      expect(el.querySelector('.statusbar')?.textContent).toContain('1 Zeile kopiert'),
+    );
+
+    press('C', 'KeyC', { shiftKey: true });
+    await vi.waitFor(() => expect(api.copied).toHaveLength(2));
+    expect(api.copied[1]).toBe('192.168.178.1');
+
+    api.emitMenuAction('COPY_IPS');
+    api.emitMenuAction('NOT_AN_ACTION');
+    await vi.waitFor(() => expect(api.copied).toHaveLength(3));
+
+    // in a text field ⌘C copies its text, not the rows
+    const search = el.querySelector<HTMLInputElement>('input[type=search]')!;
+    search.focus();
+    const key = new KeyboardEvent('keydown', {
+      key: 'c',
+      code: 'KeyC',
+      bubbles: true,
+      cancelable: true,
+      ...(/mac/i.test(navigator.platform) ? { metaKey: true } : { ctrlKey: true }),
+    });
+    search.dispatchEvent(key);
+    // the action runs at once when it runs: nothing to wait for
+    expect(key.defaultPrevented).toBe(false);
+    expect(api.copied).toHaveLength(3);
+  });
+
   it('opens the settings and changes what is scanned at the start', async () => {
     api.settings = { scanOnStart: false };
     await create();

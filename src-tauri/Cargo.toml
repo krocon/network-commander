@@ -35,6 +35,9 @@ if-addrs = "0.15"
 oui-data = "0.2"
 # The language of the system (German or English messages and UI).
 sys-locale = "0.3"
+# Copying rows and addresses, used from Rust only (`clipboard_write_text`): the webview gets no
+# clipboard rights, and a native menu entry has no user gesture the web clipboard would need.
+tauri-plugin-clipboard-manager = "2"
 
 # The ARP and NDP tables from the kernel (`sysctl`), read in the app's own process.
 [target.'cfg(target_os = "macos")'.dependencies]

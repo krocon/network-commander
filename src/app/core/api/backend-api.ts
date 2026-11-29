@@ -13,6 +13,8 @@ import {
 /** Event names; src-tauri mirrors them. */
 export const EVENT_LAN_STATE = 'lan://state';
 export const EVENT_PORT_SCAN = 'lan://ports';
+/** An entry of the native menu was chosen; the payload is an action id. */
+export const EVENT_MENU_ACTION = 'menu://action';
 
 /**
  * Every command and event of the backend, typed. Components and stores use only this class, so
@@ -33,6 +35,10 @@ export abstract class BackendApi {
 
   /** Native "save as" dialog, Rust writes the file; `null` when cancelled. */
   abstract saveTextFile(defaultName: string, content: string): Promise<string | null>;
+  /** Text into the clipboard of the system (Rust writes it). */
+  abstract copyText(text: string): Promise<void>;
+  /** Entries of the native menu that run an action. */
+  abstract onMenuAction(handler: (id: string) => void): Promise<Unsubscribe>;
 
   abstract lanInterfaces(): Promise<LanInterface[]>;
   abstract lanScanStart(options: LanScanOptions): Promise<LanScanState>;
@@ -61,6 +67,8 @@ export class TauriBackendApi extends BackendApi {
 
   saveTextFile = (defaultName: string, content: string) =>
     call<string | null>('file_save_text', { defaultName, content });
+  copyText = (text: string) => call<void>('clipboard_write_text', { text });
+  onMenuAction = (handler: (id: string) => void) => subscribe<string>(EVENT_MENU_ACTION, handler);
 
   lanInterfaces = () => call<LanInterface[]>('lan_interfaces');
   lanScanStart = (options: LanScanOptions) => call<LanScanState>('lan_scan_start', { options });

@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   computed,
   effect,
   inject,
@@ -21,6 +22,7 @@ import {
   DefaultRowHeights,
   FocusModel,
   GeCellActivateEvent,
+  GeMouseEvent,
   SelectionModel,
   Size,
   TableApi,
@@ -71,10 +73,17 @@ class PingRenderer implements CellRendererIf {
   }
 }
 
+/** Where the context menu of the list opens, in window coordinates. */
+export interface MenuPoint {
+  readonly x: number;
+  readonly y: number;
+}
+
 /**
  * The device list on the GuiExpert Table. While a scan runs the rows change many times a second:
  * the model is built once per column set and gets the new rows with `setRows`, so sort order,
- * scroll position and the selected device (by key) stay.
+ * scroll position and the selected devices (by key) stay. Several rows can be selected (⇧, ⌘);
+ * `selectedKey` is the one the details show.
  */
 @Component({
   selector: 'app-device-table',
@@ -87,6 +96,7 @@ class PingRenderer implements CellRendererIf {
       [(tableApi)]="api"
       (selectionChanged)="readSelection()"
       (cellActivated)="onActivated($event)"
+      (contextMenu)="onContextMenu($event)"
     />
   `,
   styles: `
@@ -105,18 +115,23 @@ class PingRenderer implements CellRendererIf {
 export class DeviceTable {
   readonly rows = input.required<readonly DeviceRow[]>();
   readonly columns = input.required<readonly DeviceColumn[]>();
-  /** The key of the selected device. */
+  /** The key of the device the details show. */
   readonly selectedKey = model<string | null>(null);
+  /** The keys of all selected devices, in the order shown; `selectedKey` among them. */
+  readonly selectedKeys = model<readonly string[]>([]);
   /** Double click or Enter on a row. */
   readonly activated = output<DeviceRow>();
+  /** Right click (or the context menu key) on a row; the row is selected then. */
+  readonly menu = output<MenuPoint>();
 
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly i18n = inject(I18n);
   protected readonly api = signal<TableApi | undefined>(undefined);
   /** When each device (by key) appeared or changed last, as shown in the column `changed`. */
   private readonly changedAt = new Map<string, string>();
   /** The rows last shown, by key: what a new row is compared with. */
   private readonly previous = new Map<string, DeviceRow>();
-  private readonly selectionModel = new SelectionModel('row', 'single');
+  private readonly selectionModel = new SelectionModel('row', 'multi');
   private readonly focusModel = new FocusModel('cell');
   protected readonly options: TableOptionsIf = {
     ...new TableOptions(),
@@ -262,26 +277,36 @@ export class DeviceTable {
     return COLUMN_PROPERTIES.some((p) => p !== 'changed' && a[p] !== b[p]);
   }
 
+  /**
+   * Selects the rows of `selectedKeys` (or only `selectedKey` when that is not among them) in the
+   * rows of the table now; `selectedKeys` then holds the ones shown.
+   */
   private restoreSelection(api: TableApi): void {
     const key = this.selectedKey();
+    let keys = new Set(this.selectedKeys());
+    if (key === null) keys = new Set();
+    else if (!keys.has(key)) keys = new Set([key]);
     const body = api.getBodyModel();
-    let index = -1;
-    if (key !== null) {
-      for (let i = 0; i < body.getRowCount(); i++) {
-        if ((body.getRowByIndex(i) as DeviceRow | undefined)?.key === key) {
-          index = i;
-          break;
-        }
-      }
+    const count = body.getRowCount();
+    const indices: number[] = [];
+    const shown: string[] = [];
+    let primary = -1;
+    for (let i = 0; i < count; i++) {
+      const rowKey = (body.getRowByIndex(i) as DeviceRow | undefined)?.key;
+      if (rowKey === undefined || !keys.has(rowKey)) continue;
+      indices.push(i);
+      shown.push(rowKey);
+      if (rowKey === key) primary = i;
     }
-    const current = this.selectionModel.getMergedRowIndices(body.getRowCount());
-    if (index < 0 ? current.length === 0 : current.length === 1 && current[0] === index) return;
+    if (!sameList(shown, this.selectedKeys())) this.selectedKeys.set(shown);
+    const current = this.selectionModel.getMergedRowIndices(count);
+    if (sameList(current, indices)) return;
     this.selectionModel.clear();
-    if (index >= 0) {
-      this.selectionModel.addSelection(CellRange.singleRow(index));
+    for (const index of indices) this.selectionModel.addSelection(CellRange.singleRow(index));
+    if (primary >= 0) {
       // the keyboard goes on from the chosen device, not from where its row was before
       const [, column] = this.focusModel.getFocus();
-      this.focusModel.setFocus(index, Math.max(0, column));
+      this.focusModel.setFocus(primary, Math.max(0, column));
     }
   }
 
@@ -289,10 +314,47 @@ export class DeviceTable {
     const api = this.api();
     if (!api) return;
     const body = api.getBodyModel();
-    const [index] = this.selectionModel.getMergedRowIndices(body.getRowCount());
-    const row = index === undefined ? undefined : (body.getRowByIndex(index) as DeviceRow);
+    const indices = this.selectionModel.getMergedRowIndices(body.getRowCount());
+    const [focusRow] = this.focusModel.getFocus();
+    const keys: string[] = [];
+    let primary: string | null = null;
+    for (const index of indices) {
+      const row = body.getRowByIndex(index) as DeviceRow | undefined;
+      if (!row) continue;
+      keys.push(row.key);
+      if (index === focusRow) primary = row.key;
+    }
     // a scan that replaces rows keeps the device chosen; only the user clears it
-    if (row) this.selectedKey.set(row.key);
+    if (keys.length === 0) return;
+    if (!sameList(keys, this.selectedKeys())) this.selectedKeys.set(keys);
+    // the row of the focus (the one clicked last), else the first
+    this.selectedKey.set(primary ?? keys[0]);
+  }
+
+  /** A right click on a row not selected selects only that row; then the menu opens. */
+  protected onContextMenu(event: GeMouseEvent): void {
+    const api = this.api();
+    const original = event.originalEvent;
+    if (!api || event.areaIdent !== 'body' || event.rowIndex < 0) return;
+    const body = api.getBodyModel();
+    if (!body.getRowByIndex(event.rowIndex)) return;
+    original?.preventDefault();
+    const selected = this.selectionModel.getMergedRowIndices(body.getRowCount());
+    if (!selected.includes(event.rowIndex)) {
+      this.selectionModel.clear();
+      this.selectionModel.addSelection(CellRange.singleRow(event.rowIndex));
+      this.focusModel.setFocus(event.rowIndex, Math.max(0, event.columnIndex));
+      this.readSelection();
+      api.repaint();
+    }
+    // the context menu key has no pointer position: the menu opens at the list
+    const box = this.host.nativeElement.getBoundingClientRect();
+    const pointer = original && (original.clientX !== 0 || original.clientY !== 0);
+    this.menu.emit(
+      pointer
+        ? { x: original.clientX, y: original.clientY }
+        : { x: box.left + 40, y: box.top + 40 },
+    );
   }
 
   protected onActivated(event: GeCellActivateEvent): void {
@@ -303,4 +365,8 @@ export class DeviceTable {
       this.activated.emit(row);
     }
   }
+}
+
+function sameList<T>(a: readonly T[], b: readonly T[]): boolean {
+  return a.length === b.length && a.every((value, i) => value === b[i]);
 }

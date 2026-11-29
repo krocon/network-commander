@@ -3,6 +3,10 @@ use crate::models::SystemInfo;
 use crate::services::lan::LanService;
 use crate::{show_main, AppState};
 use tauri::{AppHandle, Manager, State};
+use tauri_plugin_clipboard_manager::ClipboardExt;
+
+/// The largest text the frontend may put into the clipboard (rows of the device list).
+pub const MAX_CLIPBOARD_BYTES: usize = 4 * 1024 * 1024;
 
 #[tauri::command]
 pub fn system_info(app: AppHandle, state: State<'_, AppState>) -> SystemInfo {
@@ -20,8 +24,23 @@ pub fn system_info(app: AppHandle, state: State<'_, AppState>) -> SystemInfo {
 /// The language of the messages of the backend (`de`, `en`, `en-US` …; anything but English is
 /// German).
 #[tauri::command]
-pub fn set_language(language: String) {
+pub fn set_language(app: AppHandle, language: String) {
     crate::i18n::set_language(&language);
+    crate::relabel_menu(&app);
+}
+
+/// Puts `text` into the clipboard of the system (rows or addresses of the device list).
+#[tauri::command]
+pub fn clipboard_write_text(app: AppHandle, text: String) -> AppResult<()> {
+    if text.len() > MAX_CLIPBOARD_BYTES {
+        return Err(AppError::invalid(crate::tr!(
+            "der Text ist zu groß für die Zwischenablage",
+            "the text is too large for the clipboard"
+        )));
+    }
+    app.clipboard()
+        .write_text(text)
+        .map_err(|e| AppError::new(ErrorCode::Io, e.to_string()))
 }
 
 fn parse_hex_rgb(color: &str) -> Option<(u8, u8, u8)> {

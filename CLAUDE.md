@@ -44,11 +44,12 @@ src/
   app/features/lan/            lan.page (Werkzeugleiste, Liste, Details, Statuszeile), lan.store (Zustand,
                                Optionen, Live-Schleife), device-table (GuiExpert, Live-Zellen), device-detail,
                                label-dialog (Name/Kommentar), scan-setup-dialog, port-scan-dialog;
-                               *-logic: lan, scan-setup, port-scan
+                               *-logic: lan, scan-setup, port-scan, copy (Zeilen/Adressen für die Zwischenablage)
   app/features/settings/       Bereiche links (Scan, Spalten, Darstellung, Tastenkürzel, Installation), Suche
                                über alle Einträge (settings-logic: Wortanfang, ohne Akzente)
   app/features/themes/         Picker mit Vorschaubildern
-  app/shared/                  icon (Lucide), splitter, export (Speichern/Download), data-table-logic (CSV)
+  app/shared/                  icon (Lucide), splitter, export (Speichern/Download), data-table-logic (CSV),
+                               context-menu, clipboard (über Rust, im Browser Web-Clipboard)
 src-tauri/src/                 nur lib.rs und commands/ kennen Tauri
   commands/                    system, settings, files (Speichern-Dialog), lan
   services/lan/mod.rs          LanService: Scan-Ablauf, Zustand, Events (alle 120 ms), Live-Runden (keep)
@@ -85,6 +86,11 @@ docs/                          architecture.md, roadmap.md, themes.md, best-prac
 - **Geräteliste** (`device-table.ts`): Modell einmal je Spaltensatz. Dieselben Geräte → nur geänderte Zellen per
   `TableApi.updateCells` (Klasse `cell-updated` blitzt einmal) plus Zeitstempel-Zelle „Geändert“; Geräte kommen oder
   gehen → `setRows` + `reSort` + Auswahl und Fokus nach Schlüssel, bei anderer Zeilenzahl `repaintHard`.
+- **Kopieren**: Mehrfachauswahl in der Liste (⇧, ⌘). ⌘C kopiert die Zeilen (Tab-getrennt, sichtbare Spalten, ohne
+  Kopf), ⇧⌘C die Adressen (IPv4, sonst IPv6), auch im Kontextmenü (Rechtsklick) und im nativen Menü Bearbeiten
+  (`lib.rs` `build_menu`, Event `menu://action` mit der Aktions-ID). ⌘C weicht in Textfeldern und bei markiertem Text
+  (`TEXT_ACTIONS`); der Menüeintrag „Zeilen kopieren“ hat darum kein Kürzel. Rust schreibt die Zwischenablage
+  (`clipboard_write_text`), weil ein Menü-Klick keine Nutzergeste für das Web-Clipboard mitbringt.
 - **Port-Scan eines Geräts** (`portscan.rs`): Menü „Port-Scan ▾“ im Detailbereich (⌘T starten, ⌘G einrichten);
   die N häufigsten Ports (Rangliste aus Nmap, 4259 Ports), alle 65535 (gemessen ~3,5 min) oder eine Liste
   `80, 443, 1000-1100` (≤ 200 Einträge, gleiche Regeln in `parsePortList`). 128 Connects gleichzeitig, 700 ms je

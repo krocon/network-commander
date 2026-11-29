@@ -32,11 +32,14 @@ import { DETAILS_MAX, DETAILS_MIN, ScanMode } from '../../core/settings/settings
 import { SettingsService } from '../../core/settings/settings.service';
 import { SystemStore } from '../../core/state/system.store';
 import { exportFileName } from '../../shared/data-table-logic';
+import { copyText } from '../../shared/clipboard';
+import { ContextMenu, ContextMenuItem } from '../../shared/context-menu';
 import { saveText } from '../../shared/export';
 import { Icon } from '../../shared/icon';
 import { SplitterComponent } from '../../shared/splitter';
 import { DeviceDetail } from './device-detail';
-import { DeviceTable } from './device-table';
+import { addressesText, rowAddress, rowsText, selectedRows } from './copy-logic';
+import { DeviceTable, MenuPoint } from './device-table';
 import { LabelDialog, LabelResult } from './label-dialog';
 import { PortScanDialog, PortScanResult } from './port-scan-dialog';
 import { portScanSummary } from './port-scan-logic';
@@ -55,6 +58,11 @@ import {
 } from './lan-logic';
 import { LanStore } from './lan.store';
 
+type CopyAction = 'COPY_ROWS' | 'COPY_IPS';
+
+/** How long a message stays in the status line. */
+const NOTE_MS = 2500;
+
 /**
  * The one page of the app: toolbar, the device list, the details of the chosen device on the right,
  * the status line. A scan starts with one click (or on its own when the app starts).
@@ -71,6 +79,7 @@ import { LanStore } from './lan.store';
     PortScanDialog,
     SplitterComponent,
     RouterLink,
+    ContextMenu,
   ],
   template: `
     <header class="toolbar" role="toolbar" [attr.aria-label]="t().lan.toolbar">
@@ -251,8 +260,20 @@ import { LanStore } from './lan.store';
         [rows]="shown()"
         [columns]="columns()"
         [(selectedKey)]="selectedKey"
+        [(selectedKeys)]="selectedKeys"
         (activated)="editName()"
+        (menu)="rowMenu.set($event)"
       />
+      @if (rowMenu(); as at) {
+        <app-context-menu
+          [items]="rowMenuItems()"
+          [x]="at.x"
+          [y]="at.y"
+          [label]="t().lan.rowMenu"
+          (choose)="onRowMenu($event)"
+          (closed)="rowMenu.set(null)"
+        />
+      }
       @if (detailsOpen()) {
         <app-splitter
           orientation="vertical"
@@ -283,7 +304,7 @@ import { LanStore } from './lan.store';
     </div>
 
     <footer class="statusbar">
-      <span role="status">{{ phase() }}</span>
+      <span role="status">{{ statusNote() ?? phase() }}</span>
       <span class="grow"></span>
       <span>{{ count() }}</span>
     </footer>
@@ -521,6 +542,13 @@ export class LanPage {
 
   protected readonly query = signal('');
   protected readonly selectedKey = signal<string | null>(null);
+  /** Every selected device (by key), in the order shown. */
+  protected readonly selectedKeys = signal<readonly string[]>([]);
+  /** Where the context menu of the list is open, or `null`. */
+  protected readonly rowMenu = signal<MenuPoint | null>(null);
+  /** A short message in the status line instead of the phase (`3 Zeilen kopiert`). */
+  protected readonly statusNote = signal<string | null>(null);
+  private noteTimer: ReturnType<typeof setTimeout> | undefined;
   protected readonly editing = signal<DeviceRow | null>(null);
   protected readonly modeMenu = signal(false);
   protected readonly setupOpen = signal(false);
@@ -565,6 +593,31 @@ export class LanPage {
   protected readonly selectedRow = computed(
     () => this.rows().find((r) => r.key === this.selectedKey()) ?? null,
   );
+  /** The selected rows the list shows; the device of the details when nothing else is. */
+  private readonly copyRows = computed(() => {
+    const rows = selectedRows(this.shown(), this.selectedKeys());
+    if (rows.length > 0) return rows;
+    const key = this.selectedKey();
+    return this.shown().filter((r) => r.key === key);
+  });
+  protected readonly rowMenuItems = computed((): ContextMenuItem<CopyAction>[] => {
+    const rows = this.copyRows();
+    const addresses = rows.filter((r) => rowAddress(r) !== '').length;
+    return [
+      {
+        id: 'COPY_ROWS',
+        label: this.t().lan.copyRows(rows.length),
+        shortcut: this.actions.shortcut('COPY_ROWS'),
+        disabled: rows.length === 0,
+      },
+      {
+        id: 'COPY_IPS',
+        label: this.t().lan.copyAddresses(addresses),
+        shortcut: this.actions.shortcut('COPY_IPS'),
+        disabled: addresses === 0,
+      },
+    ];
+  });
   protected readonly selectedLabel = computed(() => {
     const key = this.selectedKey();
     return key ? (this.settings.settings().deviceLabels[key] ?? null) : null;
@@ -618,8 +671,13 @@ export class LanPage {
       SCAN_SETUP: () => this.openSetup(),
       PORT_SCAN_START: () => this.startPortScan(),
       PORT_SCAN_SETUP: () => this.openPortSetup(),
+      COPY_ROWS: () => void this.copy('COPY_ROWS'),
+      COPY_IPS: () => void this.copy('COPY_IPS'),
     });
-    inject(DestroyRef).onDestroy(off);
+    inject(DestroyRef).onDestroy(() => {
+      off();
+      clearTimeout(this.noteTimer);
+    });
 
     // the first device (the router, usually) is chosen when nothing is
     effect(() => {
@@ -683,6 +741,36 @@ export class LanPage {
     if (result.label) labels[row.key] = result.label;
     else delete labels[row.key];
     this.settings.update({ deviceLabels: labels });
+  }
+
+  protected onRowMenu(action: CopyAction): void {
+    this.rowMenu.set(null);
+    void this.copy(action);
+  }
+
+  /** The selected rows (tab-separated) or their addresses into the clipboard. */
+  private async copy(action: CopyAction): Promise<void> {
+    const rows = this.copyRows();
+    const m = this.t().lan;
+    const text = action === 'COPY_ROWS' ? rowsText(rows, this.columns()) : addressesText(rows);
+    if (!text) return;
+    try {
+      await copyText(this.api, text);
+      this.note(
+        action === 'COPY_ROWS'
+          ? m.copiedRows(rows.length)
+          : m.copiedAddresses(text.split('\n').length),
+      );
+    } catch (e) {
+      console.warn('copy failed', e);
+      this.note(m.copyFailed);
+    }
+  }
+
+  private note(text: string): void {
+    clearTimeout(this.noteTimer);
+    this.statusNote.set(text);
+    this.noteTimer = setTimeout(() => this.statusNote.set(null), NOTE_MS);
   }
 
   private async exportCsv(): Promise<void> {
