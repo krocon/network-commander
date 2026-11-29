@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, DestroyRef, effect, inject } from '@angular/core';
 import { Router, RouterOutlet } from '@angular/router';
+import { isActionId } from './core/actions/action-catalog';
 import { ActionService } from './core/actions/action.service';
 import { BackendApi } from './core/api/backend-api';
 import { SettingsService } from './core/settings/settings.service';
@@ -46,7 +47,8 @@ export class App {
   private autoScanDone = false;
 
   constructor() {
-    const off = inject(ActionService).register({
+    const actions = inject(ActionService);
+    const off = actions.register({
       SCAN_START: () => {
         if (!this.lan.running()) void this.lan.start();
       },
@@ -55,7 +57,14 @@ export class App {
       COLOR_SCHEME: () => this.theme.pickerOpen.set(true),
       OPEN_SETTINGS: () => void this.router.navigate(['/settings']),
     });
-    inject(DestroyRef).onDestroy(off);
+    // entries of the native menu run the action of the same id
+    const menu = this.api.onMenuAction((id) => {
+      if (isActionId(id)) actions.run(id);
+    });
+    inject(DestroyRef).onDestroy(() => {
+      off();
+      void menu.then((unsubscribe) => unsubscribe());
+    });
 
     const ready = Promise.all([this.system.init(), this.lan.init()]);
     // one scan at the start, once settings, system and the last state are in

@@ -91,6 +91,8 @@ export class FakeBackendApi extends BackendApi {
   settings: unknown = null;
   saved: object[] = [];
   savedFiles: { name: string; content: string }[] = [];
+  /** Every text put into the clipboard. */
+  copied: string[] = [];
   info: SystemInfo = {
     appVersion: '0.1.0',
     os: 'macos',
@@ -155,6 +157,22 @@ export class FakeBackendApi extends BackendApi {
       this.savedFiles.push({ name, content });
       return `/tmp/${name}`;
     });
+
+  copyText = (text: string) =>
+    this.answer('clipboard_write_text', () => {
+      this.copied.push(text);
+    });
+
+  private menuHandlers = new Set<(id: string) => void>();
+  onMenuAction = (handler: (id: string) => void) => {
+    this.menuHandlers.add(handler);
+    return Promise.resolve(() => void this.menuHandlers.delete(handler));
+  };
+
+  /** Delivers `menu://action` like the backend does. */
+  emitMenuAction(id: string): void {
+    for (const handler of this.menuHandlers) handler(id);
+  }
 
   lanInterfaces = () => this.answer('lan_interfaces', () => this.interfaces);
   lanScanStart = (options: LanScanOptions) =>

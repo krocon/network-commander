@@ -15,12 +15,83 @@ use crate::services::Notifier;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
+use tauri::menu::{Menu, MenuItem, MenuItemKind, PredefinedMenuItem, SubmenuBuilder};
 use tauri::{AppHandle, Emitter, Manager, RunEvent};
 use tauri_plugin_log::{RotationStrategy, Target, TargetKind};
 use tauri_plugin_window_state::StateFlags;
 
 const SETTINGS_FILE: &str = "settings.json";
 const LOG_FILE: &str = "network-commander";
+
+/// A chosen entry of the native menu: the payload is its id, an action id of `action-catalog.ts`.
+pub const EVENT_MENU_ACTION: &str = "menu://action";
+
+/// Entries of the native menu that run an action of the frontend (menu id = action id), with
+/// their accelerator. "Copy rows" has none: ⌘C stays with Edit → Copy for text fields, and the
+/// frontend takes it first when the device list has the focus.
+const MENU_ACTIONS: &[(&str, Option<&str>)] =
+    &[("COPY_ROWS", None), ("COPY_IPS", Some("CmdOrCtrl+Shift+C"))];
+
+/// The text of a menu entry in the language set (`set_language`).
+fn menu_label(id: &str) -> String {
+    match id {
+        "COPY_ROWS" => tr!("Ausgewählte Zeilen kopieren", "Copy Selected Rows"),
+        "COPY_IPS" => tr!("IP-Adressen kopieren", "Copy IP Addresses"),
+        _ => id.to_owned(),
+    }
+}
+
+/// The platform's default menu; Edit gets the copy entries of the device list.
+fn build_menu<R: tauri::Runtime>(app: &AppHandle<R>) -> tauri::Result<Menu<R>> {
+    let menu = Menu::default(app)?;
+    let mut items: Vec<MenuItem<R>> = Vec::new();
+    for (id, accelerator) in MENU_ACTIONS {
+        items.push(MenuItem::with_id(
+            app,
+            *id,
+            menu_label(id),
+            true,
+            *accelerator,
+        )?);
+    }
+    let edit = menu.items()?.into_iter().find_map(|item| {
+        let submenu = item.as_submenu()?;
+        (submenu.text().ok()? == "Edit").then(|| submenu.clone())
+    });
+    match edit {
+        Some(edit) => {
+            edit.append(&PredefinedMenuItem::separator(app)?)?;
+            for item in &items {
+                edit.append(item)?;
+            }
+        }
+        None => {
+            let mut edit = SubmenuBuilder::new(app, "Edit");
+            for item in &items {
+                edit = edit.item(item);
+            }
+            menu.append(&edit.build()?)?;
+        }
+    }
+    Ok(menu)
+}
+
+/// Writes the menu entries in the language set; called by `set_language`.
+pub fn relabel_menu<R: tauri::Runtime>(app: &AppHandle<R>) {
+    let Some(menu) = app.menu() else {
+        return;
+    };
+    for top in menu.items().unwrap_or_default() {
+        let Some(submenu) = top.as_submenu() else {
+            continue;
+        };
+        for (id, _) in MENU_ACTIONS {
+            if let Some(MenuItemKind::MenuItem(item)) = submenu.get(*id) {
+                let _ = item.set_text(menu_label(id));
+            }
+        }
+    }
+}
 
 /// State shared by the commands. It belongs to the process, not to a window.
 pub struct AppState {
@@ -99,11 +170,22 @@ pub fn run() {
                 .build(),
         )
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
+        .menu(build_menu)
+        .on_menu_event(|app, event| {
+            let id = event.id().as_ref();
+            if MENU_ACTIONS.iter().any(|(action, _)| *action == id) {
+                if let Err(e) = app.emit(EVENT_MENU_ACTION, id) {
+                    log::warn!("menu action {id} could not be sent: {e}");
+                }
+            }
+        })
         .setup(setup)
         .invoke_handler(tauri::generate_handler![
             commands::system::system_info,
             commands::system::set_window_chrome,
             commands::system::set_language,
+            commands::system::clipboard_write_text,
             commands::settings::settings_load,
             commands::settings::settings_save,
             commands::files::file_save_text,

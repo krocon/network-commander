@@ -1,7 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { DestroyRef, Injectable, inject } from '@angular/core';
 import { I18n } from '../i18n/i18n.service';
-import { ACTION_IDS, ActionId } from './action-catalog';
+import { ACTION_IDS, ActionId, TEXT_ACTIONS } from './action-catalog';
 import { KEYMAP } from './keymap';
 import { Shortcut, formatShortcut, matches, parseShortcut } from './shortcut-logic';
 
@@ -70,10 +70,22 @@ export class ActionService {
   private onKey(event: KeyboardEvent): void {
     if (event.defaultPrevented || event.isComposing) return;
     for (const [id, shortcut] of this.shortcuts) {
-      if (matches(event, shortcut, this.mac) && this.run(id)) {
+      if (!matches(event, shortcut, this.mac)) continue;
+      if (TEXT_ACTIONS.has(id) && this.inText(event)) return;
+      if (this.run(id)) {
         event.preventDefault();
         return;
       }
     }
+  }
+
+  /** The key belongs to text: typed in a field, or text is marked on the page. */
+  private inText(event: KeyboardEvent): boolean {
+    const target = event.target as HTMLElement | null;
+    if (
+      target?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])')
+    )
+      return true;
+    return (this.document.getSelection()?.toString() ?? '') !== '';
   }
 }

@@ -9,6 +9,8 @@ export const ACTION_IDS = [
   'SCAN_SETUP',
   'CLEAR',
   'EDIT_NAME',
+  'COPY_ROWS',
+  'COPY_IPS',
   'PORT_SCAN_START',
   'PORT_SCAN_SETUP',
   'TOGGLE_DETAILS',
@@ -19,3 +21,13 @@ export const ACTION_IDS = [
 ] as const;
 
 export type ActionId = (typeof ACTION_IDS)[number];
+
+export function isActionId(id: string): id is ActionId {
+  return (ACTION_IDS as readonly string[]).includes(id);
+}
+
+/**
+ * Actions whose shortcut is also a text shortcut (⌘C): in a text field or with text marked on the
+ * page the key does what it does there, the action does not run.
+ */
+export const TEXT_ACTIONS: ReadonlySet<ActionId> = new Set<ActionId>(['COPY_ROWS']);

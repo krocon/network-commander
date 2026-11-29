@@ -10,6 +10,8 @@ export const KEYMAP: Readonly<Record<ActionId, string>> = {
   SCAN_SETUP: 'Mod+Shift+R',
   CLEAR: 'Mod+Shift+L',
   EDIT_NAME: 'Mod+E',
+  COPY_ROWS: 'Mod+C',
+  COPY_IPS: 'Mod+Shift+C',
   PORT_SCAN_START: 'Mod+T',
   PORT_SCAN_SETUP: 'Mod+G',
   TOGGLE_DETAILS: 'Mod+I',
