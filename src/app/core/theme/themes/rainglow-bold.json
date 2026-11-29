@@ -18,15 +18,6 @@
     "--splitter-bg": "#3f3939",
     "--splitter-grip": "#b0abab",
     "--splitter-hover-bg": "#565151",
-    "--chart-1": "#3d8e91",
-    "--chart-2": "#f7a21b",
-    "--chart-3": "#f0624b",
-    "--chart-4": "#b4b7ad",
-    "--chart-5": "#3d8e91",
-    "--chart-6": "#f7a21b",
-    "--chart-7": "#f0624b",
-    "--chart-8": "#837b7b",
-    "--chart-grid": "#3f3939",
     "--warn": "#f7a21b",
     "--info": "#50999c"
   }

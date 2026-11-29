@@ -25,7 +25,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost",
+      "csp": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost",
       "devCsp": null,
       "dangerousDisableAssetCspModification": ["style-src"]
     }
@@ -36,15 +36,18 @@
     "targets": ["deb", "appimage", "dmg", "app", "msi", "nsis"],
     "publisher": "Marc Kronberg",
     "copyright": "© 2026 Marc Kronberg",
-    "category": "DeveloperTool",
-    "shortDescription": "Professional network analysis suite",
-    "longDescription": "Network Commander brings TShark, Nmap, Zabbix and iPerf3 together in one window: packet analysis, network scanning, monitoring and throughput measurement.",
+    "category": "Utility",
+    "shortDescription": "Fast, simple LAN scanner",
+    "longDescription": "Network Commander lists every device of the local network in seconds: IPv4 and IPv6 addresses, MAC address, vendor, host names from DNS, mDNS and NetBIOS, and whether it answers ping. No root rights, no external tools.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "macOS": {
+      "signingIdentity": "-"
+    }
   }
 }

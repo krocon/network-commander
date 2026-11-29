@@ -1,4 +1,0 @@
-# The bundled SQLite is built without extension loading, so no SQL (`load_extension(...)`) can load
-# native code. Applies to every cargo call below this folder.
-[env]
-LIBSQLITE3_FLAGS = { value = "-DSQLITE_OMIT_LOAD_EXTENSION -DSQLITE_DQS=0", force = true }

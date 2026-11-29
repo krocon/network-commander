@@ -1,7 +1,7 @@
 # Drittanbieter-Software
 
-Network Commander steht unter der MIT-Lizenz. Er nutzt die folgenden Bibliotheken und Schriften; die vollständigen
-Lizenztexte liegen bei den jeweiligen Paketen.
+Network Commander steht unter der MIT-Lizenz. Er nutzt die folgenden Bibliotheken; die vollständigen Lizenztexte
+liegen bei den jeweiligen Paketen.
 
 ## Frontend (`pnpm licenses list --prod`)
 
@@ -10,35 +10,31 @@ Lizenztexte liegen bei den jeweiligen Paketen.
 | @angular/* | MIT |
 | @guiexpert/table, @guiexpert/angular-table | MIT |
 | @tauri-apps/api | Apache-2.0 OR MIT |
-| cytoscape | MIT |
-| echarts, zrender | Apache-2.0, BSD-3-Clause |
-| editlicious-editor | MIT |
 | lucide | ISC |
 | rxjs | Apache-2.0 |
 | tslib | 0BSD |
 
-## Backend (Rust, Auswahl der direkten Abhängigkeiten)
+## Backend (Rust, direkte Abhängigkeiten)
 
 | Crate | Lizenz |
 |---|---|
 | tauri und Plugins | Apache-2.0 OR MIT |
-| tokio, serde, serde_json, thiserror, log, base64 | MIT OR Apache-2.0 / MIT |
-| rusqlite (mit SQLite, Public Domain) | MIT |
-| quick-xml | MIT |
-| reqwest, rustls | MIT OR Apache-2.0 (rustls: Apache-2.0 OR ISC OR MIT) |
-| keyring | MIT OR Apache-2.0 |
-| nix | MIT |
-| krilla, pdf-writer | MIT OR Apache-2.0 |
-| ttf-parser | MIT OR Apache-2.0 |
+| tokio, serde, serde_json, thiserror, log | MIT OR Apache-2.0 / MIT |
+| socket2 | MIT OR Apache-2.0 |
+| if-addrs | MIT OR BSD-3-Clause |
+| oui-data (Daten: IEEE-Register MA-L, MA-M, MA-S, CID, IAB) | MIT |
 
-## Eingebettete Schriften (PDF-Reports)
+## Daten
 
-Aus `epaint_default_fonts`:
+| Daten | Herkunft | Lizenz |
+|---|---|---|
+| Rangliste der TCP-Ports (`src-tauri/src/services/lan/nmap_ports.rs`) für „die N häufigsten Ports“ | `nmap-services` von [Nmap](https://nmap.org), Nmap Software LLC | [Nmap Public Source License](https://nmap.org/npsl/) |
 
-- **Ubuntu Light** – Ubuntu Font Licence 1.0 (Einbetten und Weitergeben erlaubt)
-- **Hack** – MIT und Bitstream-Vera-Lizenz
+Die Rangliste enthält nur die Portnummern aller TCP-Einträge mit einer Häufigkeit über 0, sortiert nach dieser
+Häufigkeit. Die NPSL verlangt, dass Werke, die Nmap-Daten einbetten, unter einer dazu passenden Open-Source-Lizenz
+stehen; vor einer Weitergabe der App ist das zu prüfen (oder eine Lizenz bei Nmap Software LLC zu erwerben).
 
-## Externe Werkzeuge
+## Werkzeuge des Systems
 
-Nmap, Wireshark/TShark, iPerf3 und Zabbix werden nicht mitgeliefert; sie werden auf dem System gesucht und nur
-gestartet bzw. (Zabbix) über das Netz abgefragt. Ihre Lizenzen gelten für die jeweilige Installation.
+Unter macOS liest die App die Ausgabe von `arp`, `ndp`, `route` und `ifconfig` (Teil des Betriebssystems); es wird
+nichts mitgeliefert oder installiert.

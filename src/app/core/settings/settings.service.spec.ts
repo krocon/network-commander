@@ -14,37 +14,37 @@ describe('SettingsService', () => {
   beforeEach(() => (api = new FakeBackendApi()));
 
   it('loads the stored settings and repairs them', async () => {
-    api.settings = { sidebarCollapsed: true, processPanelHeight: 1 };
+    api.settings = { detailsOpen: false, detailsWidth: 1 };
     const service = create();
     expect(service.loaded()).toBe(false);
     await vi.waitFor(() => expect(service.loaded()).toBe(true));
-    expect(service.settings().sidebarCollapsed).toBe(true);
-    expect(service.settings().processPanelHeight).toBe(140);
+    expect(service.settings().detailsOpen).toBe(false);
+    expect(service.settings().detailsWidth).toBe(260);
   });
 
   it('saves every change, the last one last', async () => {
     const service = create();
     await vi.waitFor(() => expect(service.loaded()).toBe(true));
-    service.update({ sidebarCollapsed: true });
-    service.update({ processPanelOpen: true });
+    service.update({ detailsOpen: false });
+    service.update({ scanOnStart: false });
     await service.whenSaved();
     expect(api.saved).toHaveLength(2);
-    expect(api.saved[1]).toMatchObject({ sidebarCollapsed: true, processPanelOpen: true });
+    expect(api.saved[1]).toMatchObject({ detailsOpen: false, scanOnStart: false });
   });
 
   it('a change made before loading finished wins over the stored value', async () => {
-    api.settings = { sidebarCollapsed: false, processPanelOpen: true };
+    api.settings = { detailsOpen: true, scanOnStart: false };
     const service = create();
-    service.update({ sidebarCollapsed: true });
+    service.update({ detailsOpen: false });
     await vi.waitFor(() => expect(service.loaded()).toBe(true));
-    expect(service.settings()).toMatchObject({ sidebarCollapsed: true, processPanelOpen: true });
+    expect(service.settings()).toMatchObject({ detailsOpen: false, scanOnStart: false });
   });
 
   it('works without a backend: defaults, changes stay in memory', async () => {
     api.failure = { code: 'backend_unavailable', message: 'none' };
     const service = create();
     await vi.waitFor(() => expect(service.loaded()).toBe(true));
-    service.update({ sidebarCollapsed: true });
-    expect(service.settings().sidebarCollapsed).toBe(true);
+    service.update({ detailsOpen: false });
+    expect(service.settings().detailsOpen).toBe(false);
   });
 });

@@ -1,3 +1,5 @@
+import { en } from '../../core/i18n/messages.en';
+import { de } from '../../core/i18n/messages.de';
 import { describe, expect, it } from 'vitest';
 import { BUILT_IN_THEMES, DARK, LIGHT } from '../../core/theme/builtin-themes';
 import {
@@ -5,12 +7,13 @@ import {
   matchesFilter,
   moveInGrid,
   pickerSections,
+  themeName,
   thumbStyle,
 } from './theme-picker-logic';
 
 describe('theme picker logic', () => {
   it('lists „System folgen“ first, then dark and light schemes', () => {
-    const sections = pickerSections(BUILT_IN_THEMES, '');
+    const sections = pickerSections(BUILT_IN_THEMES, '', de);
     expect(sections.map((s) => s.key)).toEqual(['system', 'dark', 'light']);
     expect(sections[1].cards.every((c) => c.dark)).toBe(true);
     expect(sections[2].cards.map((c) => c.id)).toEqual(['light', 'true-light', 'solarized-light']);
@@ -18,7 +21,7 @@ describe('theme picker logic', () => {
 
   it('filters by words in the name and by hell/dunkel', () => {
     const ids = (f: string) =>
-      pickerSections(BUILT_IN_THEMES, f).flatMap((s) => s.cards.map((c) => c.id));
+      pickerSections(BUILT_IN_THEMES, f, de).flatMap((s) => s.cards.map((c) => c.id));
     expect(ids('hell')).toEqual(['system', 'light', 'true-light', 'solarized-light']);
     expect(ids('one VIVID')).toEqual(['one-dark-vivid']);
     expect(ids('rainglow dunkel')).toHaveLength(5);
@@ -57,5 +60,11 @@ describe('theme picker logic', () => {
       expect(Object.keys(style)).toHaveLength(THUMB_TOKENS.length);
       for (const value of Object.values(style)) expect(value).toMatch(/^#[0-9a-f]{6}$/);
     }
+  });
+
+  it('names the built-in schemes in the language of the UI', () => {
+    expect(themeName({ id: 'dark', name: 'Dunkel' }, en)).toBe('Dark');
+    expect(themeName({ id: 'light', name: 'Hell' }, de)).toBe('Hell');
+    expect(themeName({ id: 'amber', name: 'Amber' }, en)).toBe('Amber');
   });
 });

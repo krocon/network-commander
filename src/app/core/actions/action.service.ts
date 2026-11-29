@@ -1,6 +1,7 @@
 import { DOCUMENT } from '@angular/common';
 import { DestroyRef, Injectable, inject } from '@angular/core';
-import { ACTIONS, ACTION_IDS, ActionId } from './action-catalog';
+import { I18n } from '../i18n/i18n.service';
+import { ACTION_IDS, ActionId } from './action-catalog';
 import { KEYMAP } from './keymap';
 import { Shortcut, formatShortcut, matches, parseShortcut } from './shortcut-logic';
 
@@ -13,6 +14,7 @@ export type ActionHandler = () => void;
 @Injectable({ providedIn: 'root' })
 export class ActionService {
   private readonly document = inject(DOCUMENT);
+  private readonly i18n = inject(I18n);
   private readonly handlers = new Map<ActionId, ActionHandler>();
   private readonly shortcuts: readonly (readonly [ActionId, Shortcut])[] = ACTION_IDS.flatMap(
     (id) => {
@@ -52,7 +54,7 @@ export class ActionService {
   }
 
   label(id: ActionId): string {
-    return ACTIONS[id];
+    return this.i18n.t().actions[id];
   }
 
   /** The shortcut of an action as the platform writes it. */
@@ -62,7 +64,7 @@ export class ActionService {
 
   /** Label with shortcut, for `title` attributes. */
   hint(id: ActionId): string {
-    return `${ACTIONS[id]} (${this.shortcut(id)})`;
+    return `${this.label(id)} (${this.shortcut(id)})`;
   }
 
   private onKey(event: KeyboardEvent): void {

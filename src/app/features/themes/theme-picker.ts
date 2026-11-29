@@ -10,9 +10,10 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import { I18n } from '../../core/i18n/i18n.service';
 import { Theme } from '../../core/theme/theme.models';
 import { ThemeService } from '../../core/theme/theme.service';
-import { CardBox, PickerCard, moveInGrid, pickerSections } from './theme-picker-logic';
+import { CardBox, PickerCard, moveInGrid, pickerSections, themeName } from './theme-picker-logic';
 import { ThemeThumb } from './theme-thumb';
 
 /** Cards per row assumed when there is no layout (tests). */
@@ -36,30 +37,30 @@ const FALLBACK_COLUMNS = 4;
       (close)="closed.emit()"
     >
       <header>
-        <h2 id="theme-picker-title">Farbschema</h2>
-        <button type="button" aria-label="Schließen" (click)="cancel()">×</button>
+        <h2 id="theme-picker-title">{{ t().themes.title }}</h2>
+        <button type="button" [attr.aria-label]="t().common.close" (click)="cancel()">×</button>
       </header>
       <div class="filter">
-        <label for="theme-filter">Filter</label>
+        <label for="theme-filter">{{ t().themes.filter }}</label>
         <input
           #filterInput
           id="theme-filter"
           type="search"
           spellcheck="false"
           autocomplete="off"
-          placeholder="Name, „hell“ oder „dunkel“"
+          [placeholder]="t().themes.filterPlaceholder"
           [value]="filter()"
           (input)="onFilter(filterInput.value)"
           (keydown)="onFilterKey($event)"
         />
-        <span class="count" role="status">{{ shown() }} von {{ total() }} Schemata</span>
+        <span class="count" role="status">{{ t().themes.count(shown(), total()) }}</span>
       </div>
       <div
         #grid
         class="grid"
         role="listbox"
         tabindex="-1"
-        aria-label="Farbschemata"
+        [attr.aria-label]="t().themes.schemes"
         [attr.aria-activedescendant]="current() ? optionId(current()!) : null"
         (keydown)="onGridKey($event)"
         (pointerleave)="hover(null)"
@@ -96,7 +97,9 @@ const FALLBACK_COLUMNS = 4;
                   }
                   <span class="name">{{ card.name }}</span>
                   @if (card.id !== 'system') {
-                    <span class="kind">{{ card.dark ? 'dunkel' : 'hell' }}</span>
+                    <span class="kind">{{
+                      card.dark ? t().themes.darkKind : t().themes.lightKind
+                    }}</span>
                   }
                 </div>
               }
@@ -104,36 +107,38 @@ const FALLBACK_COLUMNS = 4;
           </div>
         }
         @if (shown() === 0 && !systemShown()) {
-          <p class="none" role="status">Kein Schema passt zum Filter.</p>
+          <p class="none" role="status">{{ t().themes.none }}</p>
         }
       </div>
       @if (current() === 'system') {
         <div class="pair">
           <label>
-            Hell
+            {{ t().themes.light }}
             <select id="theme-pair-light" (change)="setPair('light', $event)">
               @for (t of lightThemes(); track t.id) {
-                <option [value]="t.id" [selected]="t.id === pair().light">{{ t.name }}</option>
+                <option [value]="t.id" [selected]="t.id === pair().light">
+                  {{ name(t) }}
+                </option>
               }
             </select>
           </label>
           <label>
-            Dunkel
+            {{ t().themes.dark }}
             <select id="theme-pair-dark" (change)="setPair('dark', $event)">
               @for (t of darkThemes(); track t.id) {
-                <option [value]="t.id" [selected]="t.id === pair().dark">{{ t.name }}</option>
+                <option [value]="t.id" [selected]="t.id === pair().dark">
+                  {{ name(t) }}
+                </option>
               }
             </select>
           </label>
         </div>
       }
       <footer>
-        <span class="hint"
-          >Pfeiltasten zeigen ein Schema sofort, Enter behält es, Esc kehrt zurück.</span
-        >
-        <button type="button" (click)="cancel()">Abbrechen</button>
+        <span class="hint">{{ t().themes.hint }}</span>
+        <button type="button" (click)="cancel()">{{ t().common.cancel }}</button>
         <button type="button" class="primary" [disabled]="current() === null" (click)="ok()">
-          OK
+          {{ t().common.ok }}
         </button>
       </footer>
     </dialog>
@@ -264,6 +269,10 @@ const FALLBACK_COLUMNS = 4;
 })
 export class ThemePickerComponent implements OnInit {
   protected readonly theme = inject(ThemeService);
+  protected readonly t = inject(I18n).t;
+  protected name(theme: Theme): string {
+    return themeName(theme, this.t());
+  }
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   private readonly grid = viewChild.required<ElementRef<HTMLElement>>('grid');
   private readonly filterInput = viewChild.required<ElementRef<HTMLInputElement>>('filterInput');
@@ -285,7 +294,9 @@ export class ThemePickerComponent implements OnInit {
   private done = false;
 
   private readonly themes = computed(() => this.theme.catalog()?.themes ?? []);
-  protected readonly sections = computed(() => pickerSections(this.themes(), this.filter()));
+  protected readonly sections = computed(() =>
+    pickerSections(this.themes(), this.filter(), this.t()),
+  );
   protected readonly visible = computed<PickerCard[]>(() =>
     this.sections().flatMap((s) => [...s.cards]),
   );

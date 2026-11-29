@@ -17,15 +17,6 @@
     "--splitter-bg": "#c9d4f5",
     "--splitter-grip": "#566180",
     "--splitter-hover-bg": "#b4bedb",
-    "--chart-1": "#6e51da",
-    "--chart-2": "#0086a6",
-    "--chart-3": "#008c4c",
-    "--chart-4": "#d90070",
-    "--chart-5": "#008d92",
-    "--chart-6": "#b7791f",
-    "--chart-7": "#9543be",
-    "--chart-8": "#ae3a93",
-    "--chart-grid": "#c9d4f5",
     "--warn": "#8f5f18",
     "--info": "#00787c"
   }

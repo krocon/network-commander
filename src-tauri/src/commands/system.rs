@@ -1,5 +1,6 @@
 use crate::error::{AppError, AppResult, ErrorCode};
 use crate::models::SystemInfo;
+use crate::services::lan::LanService;
 use crate::{show_main, AppState};
 use tauri::{AppHandle, Manager, State};
 
@@ -10,8 +11,17 @@ pub fn system_info(app: AppHandle, state: State<'_, AppState>) -> SystemInfo {
         os: std::env::consts::OS.to_owned(),
         arch: std::env::consts::ARCH.to_owned(),
         data_dir: state.data_dir.display().to_string(),
-        database_path: state.database_path.display().to_string(),
+        settings_path: state.settings.path().display().to_string(),
+        scan_supported: LanService::supported(),
+        locale: crate::i18n::system_locale(),
     }
+}
+
+/// The language of the messages of the backend (`de`, `en`, `en-US` …; anything but English is
+/// German).
+#[tauri::command]
+pub fn set_language(language: String) {
+    crate::i18n::set_language(&language);
 }
 
 fn parse_hex_rgb(color: &str) -> Option<(u8, u8, u8)> {

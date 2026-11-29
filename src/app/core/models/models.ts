@@ -1,155 +1,160 @@
 /** DTOs of the backend. Mirrors src-tauri/src/models.rs. */
 
-export type ToolId = 'tshark' | 'wireshark' | 'nmap' | 'iperf3';
-
-export interface ToolStatus {
-  id: ToolId;
-  name: string;
-  available: boolean;
-  /** The executable that is used: the configured one or the one found. */
-  executablePath: string | null;
-  /** The path the user configured; `null` = search automatically. */
-  customPath: string | null;
-  version: string | null;
-  /** Why the tool is not available although something was found or configured. */
-  error: string | null;
-  checkedAt: number;
-}
-
-export type ProcessState = 'running' | 'exited' | 'stopped' | 'failed';
-
-/** How far a running process is, as far as its tool tells. */
-export interface ProcessProgress {
-  /** 0–100; `null` when the tool reports only a stage. */
-  percent: number | null;
-  message: string | null;
-  etaSecs: number | null;
-}
-
-export interface ProcessInfo {
-  id: number;
-  tool: string;
-  label: string;
-  /** For display only. */
-  commandLine: string;
-  pid: number | null;
-  state: ProcessState;
-  exitCode: number | null;
-  startedAt: number;
-  endedAt: number | null;
-  error: string | null;
-  progress: ProcessProgress | null;
-}
-
-export interface OutputLine {
-  stream: 'stdout' | 'stderr';
-  text: string;
-}
-
-export interface ProcessOutput {
-  id: number;
-  lines: OutputLine[];
-}
-
-export interface OutputSnapshot extends ProcessOutput {
-  /** Older lines that are no longer kept. */
-  dropped: number;
-}
-
-export type Severity = 'info' | 'success' | 'warning' | 'error';
-
-export interface AppEvent {
-  id: number;
-  kind: string;
-  severity: Severity;
-  title: string;
-  detail: string | null;
-  source: string;
-  createdAt: number;
-  read: boolean;
-}
-
 export interface SystemInfo {
   appVersion: string;
   os: string;
   arch: string;
   dataDir: string;
-  databasePath: string;
+  settingsPath: string;
+  /** The LAN scan works on this system (macOS for now). */
+  scanSupported: boolean;
+  /** The language of the system (`en-US`, `de-DE`); `null` when it cannot be read. */
+  locale: string | null;
 }
 
-// --- Tool installer (src-tauri/src/models/installer.rs) ---
-
-export type PackageManagerId = 'homebrew' | 'winget' | 'apt' | 'dnf' | 'pacman' | 'zypper';
-
-export interface PackageManagerInfo {
-  id: PackageManagerId;
+/** A network interface with an IPv4 address that can be scanned. */
+export interface LanInterface {
+  /** `en0` */
   name: string;
-  executablePath: string;
-  /** The program that asks for admin rights (`pkexec`), when one is used. */
-  elevationTool: string | null;
+  /** What the system calls it: `Wi-Fi`. */
+  hardwarePort: string | null;
+  mac: string | null;
+  address: string;
+  prefix: number;
+  /** `255.255.255.0` */
+  netmask: string;
+  gateway: string | null;
+  /** The interface of the default route. */
+  isDefault: boolean;
+  /** The range a scan without a chosen one covers. */
+  first: string;
+  last: string;
 }
 
-/**
- * `direct`: the app runs the package manager; `elevated_prompt`: it does, and the OS asks for admin
- * rights (Polkit, UAC); `manual_terminal`: only shown, needs a terminal or a download.
- */
-export type InstallEligibility = 'direct' | 'elevated_prompt' | 'manual_terminal';
-
-export interface ToolInstallStep {
-  tool: ToolId;
-  toolName: string;
-  /** Tools sharing a package are installed once. */
-  packageId: string;
-  /** For display and copying only; never executed. */
-  displayCommand: string;
-  eligibility: InstallEligibility;
-  requiresAdmin: boolean;
-  alreadyInstalled: boolean;
-  /** Why the step is manual, or what to know before. */
-  reason: string | null;
-  /** What is left to do by hand afterwards (capture rights …). */
-  postInstallNote: string | null;
+/** A range of addresses to scan. */
+export interface LanRange {
+  first: string;
+  last: string;
 }
 
-export interface InstallPlan {
-  /** `macos`, `windows`, `linux` or another system (then only `fallbackHint`). */
-  os: string;
-  manager: PackageManagerInfo | null;
-  steps: ToolInstallStep[];
-  /** Everything missing as terminal command(s); Windows: one line per package. */
-  combinedCommand: string | null;
-  /** The `manual_terminal` steps only. */
-  manualCommand: string | null;
-  /** When there is no package manager to use. */
-  fallbackHint: string | null;
+/** What a scan covers; `null` = automatic. */
+export interface LanScanOptions {
+  interface: string | null;
+  range: LanRange | null;
+  /** Check the common TCP ports of every device. */
+  ports: boolean;
+  /** More ports to check with the common ones (ports found by port scans before). */
+  extraPorts: number[];
+  /** Keep the devices of the last scan of the same network and update them (live scan). */
+  keep: boolean;
 }
 
-export type InstallRunState =
-  'idle' | 'running' | 'completed' | 'partial_failure' | 'failed' | 'cancelled';
-
-export type InstallStepState = 'pending' | 'running' | 'succeeded' | 'failed' | 'skipped';
-
-export interface InstallToolResult {
-  tool: ToolId;
-  packageId: string;
-  state: InstallStepState;
-  processId: number | null;
-  exitCode: number | null;
-  message: string | null;
+/** The network a scan covers. */
+export interface LanNetwork {
+  interface: string;
+  /** This computer's address on it. */
+  address: string;
+  prefix: number;
+  /** First and last address probed. */
+  first: string;
+  last: string;
+  gateway: string | null;
+  /** This computer's MAC address on the interface. */
+  mac: string | null;
 }
 
-/** The installer's state (event `tools://install`). */
-export interface InstallStatus {
-  /** `0` until the first run. */
-  runId: number;
-  state: InstallRunState;
-  currentTool: ToolId | null;
-  /** One per requested tool, in plan order. */
-  results: InstallToolResult[];
+/** One device of the local network. */
+export interface LanDevice {
+  ipv4: string | null;
+  /** Link-local IPv6 addresses (`fe80::/10`). */
+  ipv6Local: string[];
+  /** Every other unicast IPv6 address (global and unique local). */
+  ipv6Global: string[];
+  /** `AA:BB:CC:00:11:22` */
+  mac: string | null;
+  vendor: string | null;
+  /** A locally administered (private, random) MAC address: it has no vendor. */
+  randomMac: boolean;
+  /** The best name: DNS, else mDNS, else NetBIOS. */
+  hostname: string | null;
+  dnsName: string | null;
+  mdnsName: string | null;
+  netbiosName: string | null;
+  netbiosGroup: string | null;
+  /** Open TCP ports of the common list; `null`: not checked (yet). */
+  openPorts: number[] | null;
+  /** Round trip of the first ICMP echo reply; `null`: it did not answer ping. */
+  pingMs: number | null;
+  isSelf: boolean;
+  isGateway: boolean;
+}
+
+export type LanPhase = 'idle' | 'discovering' | 'resolving' | 'done' | 'stopped' | 'failed';
+
+/** Everything the frontend shows of the scan; arrives whole as `lan://state`. */
+export interface LanScanState {
+  scanId: number;
+  phase: LanPhase;
+  /** 0 … 1 */
+  progress: number;
+  network: LanNetwork | null;
+  /** By IPv4 address, devices with IPv6 only at the end. */
+  devices: LanDevice[];
   startedAt: number | null;
-  endedAt: number | null;
-  /** Cancelling was asked for, but the running step has admin rights and cannot be interrupted. */
-  cancelPending: boolean;
-  /** Detection after the run; empty before its end. */
-  tools: ToolStatus[];
+  finishedAt: number | null;
+  /** What limited the result (no ping, hidden ARP table …). */
+  hints: string[];
+  error: string | null;
 }
+
+export const IDLE_STATE: LanScanState = {
+  scanId: 0,
+  phase: 'idle',
+  progress: 0,
+  network: null,
+  devices: [],
+  startedAt: null,
+  finishedAt: null,
+  hints: [],
+  error: null,
+};
+
+/** Which ports a port scan of one device covers. */
+export type PortScanSpec =
+  /** The `top` ports Nmap finds open most often, and the `extra` ports (found before). */
+  | { kind: 'common'; top: number; extra: number[] }
+  /** 1 … 65535 */
+  | { kind: 'all' }
+  /** `80, 443, 1000-1100` */
+  | { kind: 'list'; list: string };
+
+/** The port scan of one device; arrives whole as `lan://ports`. */
+export interface PortScanState {
+  /** Counts up with every port scan. */
+  scanId: number;
+  ip: string | null;
+  /** What was scanned, in words (`die 1000 häufigsten Ports`). */
+  label: string;
+  total: number;
+  done: number;
+  /** Open ports found so far, sorted. */
+  open: number[];
+  running: boolean;
+  /** Ended by the user before all ports were tried. */
+  stopped: boolean;
+  startedAt: number | null;
+  finishedAt: number | null;
+}
+
+export const IDLE_PORT_SCAN: PortScanState = {
+  scanId: 0,
+  ip: null,
+  label: '',
+  total: 0,
+  done: 0,
+  open: [],
+  running: false,
+  stopped: false,
+  startedAt: null,
+  finishedAt: null,
+};
