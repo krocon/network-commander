@@ -47,12 +47,12 @@ alle 150 ms; ebenfalls mit eigener `scanId`.
    Geräte desselben Netzes und werden aktualisiert.
 2. **Suche (2,6 s)**: ein Task sendet ICMP-Echo an jede Adresse (Runden bei 0, 800, 1600 ms; spätere nur an die
    stillen) und ein UDP-Datagramm an Port 9, damit das System auch ohne ICMP-Socket per ARP auflöst. Der Haupt-Task
-   liest Antworten und alle 400 ms die ARP-Tabelle (`arp -an`). Jedes neue Gerät startet sofort seine Namensabfragen.
+   liest Antworten und alle 400 ms die ARP-Tabelle (macOS: Routing-Sysctl im eigenen Prozess, `route_dump.rs`). Jedes neue Gerät startet sofort seine Namensabfragen.
 3. **Namen** je Gerät (höchstens 48 gleichzeitig, je 1,5 s): PTR beim Resolver (erste IPv4-`nameserver` aus
    `/etc/resolv.conf`, sonst Gateway), PTR per mDNS-Unicast an `<ip>:5353`, NetBIOS-Node-Status an `<ip>:137`.
    Bester Name: DNS > mDNS > NetBIOS. Mit `ports`: TCP-Connect auf 22 gängige Ports (`ports.rs`, ≤ 96 gleichzeitig,
    800 ms), je Gerät einmal.
-4. **IPv6**: ICMPv6-Echo an `ff02::1` von jeder eigenen Adresse; danach `ndp -an`, Zuordnung über die MAC.
+4. **IPv6**: ICMPv6-Echo an `ff02::1` von jeder eigenen Adresse; danach die NDP-Tabelle (gleicher Sysctl), Zuordnung über die MAC.
 5. Ende: Phase `done`; `stop` bricht den Task ab – `JoinSet`s räumen alle Unter-Tasks und Sockets weg.
 
 ## Port-Scan eines Geräts (`services/lan/portscan.rs`)
@@ -69,7 +69,7 @@ mit IP-Kopf, Linux ohne; `icmp::parse_echo_reply` liest beides und erkennt eigen
 ## Sicherheit
 
 - Kein Shell-Aufruf: `exec::run` startet nur absolute Pfade mit Argumentliste, `LC_ALL=C`, `kill_on_drop`, Zeitlimit,
-  höchstens 4 MiB Ausgabe. Gestartet werden nur `arp`, `ndp`, `route`, `ifconfig`, `networksetup` des Systems.
+  höchstens 4 MiB Ausgabe. Gestartet werden nur `route`, `ifconfig`, `networksetup` des Systems.
 - Fremddaten (Namen aus dem Netz) werden nur als Text gezeigt (`textContent`, Angular-Interpolation), DNS- und
   NetBIOS-Parser sind gegen abgeschnittene Pakete und Zeiger-Schleifen getestet.
 - CSV-Export entschärft Formeln (`'` vor `= + - @`).

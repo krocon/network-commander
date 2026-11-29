@@ -1,4 +1,4 @@
-//! Runs a helper program of the system (`arp`, `ndp`, `route`, `ifconfig`) and returns its output.
+//! Runs a helper program of the system (`route`, `ifconfig`, `networksetup`) and returns its output.
 //!
 //! No shell, ever: an absolute program path and a list of arguments, `LC_ALL=C` for output that
 //! does not depend on the language. The child dies with its future (`kill_on_drop`), so a stopped

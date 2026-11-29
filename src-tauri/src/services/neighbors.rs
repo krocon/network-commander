@@ -1,15 +1,16 @@
 //! The neighbour tables of the system (ARP for IPv4, NDP for IPv6) and MAC vendors.
 //!
 //! Probing an address makes the operating system resolve it; its tables then hold every device
-//! that answered, even one whose firewall drops ping. Reading them needs no rights: macOS/BSD
-//! `arp -an` and `ndp -an`. The parsers are pure; [`read_arp`] and [`read_ndp`] do the I/O.
+//! that answered, even one whose firewall drops ping. Reading them needs no root: on macOS the
+//! kernel's routing dump read in this process ([`route_dump`]), so the app's "Local Network"
+//! permission counts; on Linux `/proc/net/arp`. [`read_arp`] and [`read_ndp`] do the I/O.
 
+#[cfg(target_os = "macos")]
+use std::net::IpAddr;
 use std::net::{Ipv4Addr, Ipv6Addr};
-use std::time::Duration;
 
-use crate::services::exec;
-
-const TABLE_LIMIT: Duration = Duration::from_secs(5);
+#[cfg(target_os = "macos")]
+use crate::services::route_dump;
 
 /// One resolved IPv4 entry.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -79,6 +80,7 @@ pub fn vendor(mac: &str) -> Option<String> {
 /// address count, so the parser reads macOS/BSD `arp -an`
 /// (`? (192.168.1.1) at dc:39:6f:4c:f5:4c on en0 ifscope [ethernet]`) as well as Linux
 /// `/proc/net/arp`. Unresolved entries are left out.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 pub fn parse_arp(text: &str) -> Vec<Neighbor> {
     let mut out: Vec<Neighbor> = Vec::new();
     for line in text.lines() {
@@ -112,34 +114,6 @@ pub fn parse_arp(text: &str) -> Vec<Neighbor> {
     out
 }
 
-/// The entries of macOS/BSD `ndp -an` on `interface`:
-/// `fe80::1%en0   dc:39:6f:4c:f5:4c   en0 23h59m58s S R`. Unresolved and multicast entries are
-/// left out; the zone (`%en0`) is dropped.
-pub fn parse_ndp(text: &str, interface: &str) -> Vec<Neighbor6> {
-    let mut out: Vec<Neighbor6> = Vec::new();
-    for line in text.lines() {
-        let mut tokens = line.split_whitespace();
-        let (Some(addr), Some(mac), Some(netif)) = (tokens.next(), tokens.next(), tokens.next())
-        else {
-            continue;
-        };
-        if netif != interface {
-            continue;
-        }
-        let addr = addr.split('%').next().unwrap_or(addr);
-        let (Ok(ip), Some(mac)) = (addr.parse::<Ipv6Addr>(), normalize_mac(mac)) else {
-            continue;
-        };
-        if ip.is_multicast() || ip.is_unspecified() || ip.is_loopback() {
-            continue;
-        }
-        if !out.iter().any(|n| n.ip == ip) {
-            out.push(Neighbor6 { ip, mac });
-        }
-    }
-    out
-}
-
 /// What reading the ARP table gave.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ArpTable {
@@ -149,43 +123,73 @@ pub struct ArpTable {
     pub hidden: bool,
 }
 
-/// The ARP table of this computer; empty when it cannot be read.
+/// The ARP table of this computer; empty when it cannot be read. macOS: the kernel's dump read in
+/// this process (see [`route_dump`]), Linux: `/proc/net/arp`.
 pub async fn read_arp() -> ArpTable {
-    if cfg!(target_os = "linux") {
-        let text = tokio::fs::read_to_string("/proc/net/arp")
-            .await
-            .unwrap_or_default();
-        return ArpTable {
+    #[cfg(target_os = "macos")]
+    {
+        match route_dump::read(false) {
+            Ok(table) => ArpTable {
+                hidden: table.messages == 0,
+                neighbors: table
+                    .entries
+                    .into_iter()
+                    .filter_map(|e| match e.ip {
+                        IpAddr::V4(ip) => Some(Neighbor { ip, mac: e.mac }),
+                        IpAddr::V6(_) => None,
+                    })
+                    .collect(),
+            },
+            Err(e) => {
+                log::warn!("ARP table not read: {e}");
+                ArpTable::default()
+            }
+        }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let text = if cfg!(target_os = "linux") {
+            tokio::fs::read_to_string("/proc/net/arp")
+                .await
+                .unwrap_or_default()
+        } else {
+            String::new()
+        };
+        ArpTable {
             neighbors: parse_arp(&text),
             hidden: false,
-        };
-    }
-    let Some(program) = exec::find_program(&["/usr/sbin/arp", "/sbin/arp"]) else {
-        return ArpTable::default();
-    };
-    match exec::run(&program, &["-an"], TABLE_LIMIT).await {
-        Ok(text) => ArpTable {
-            hidden: cfg!(target_os = "macos") && text.trim().is_empty(),
-            neighbors: parse_arp(&text),
-        },
-        Err(e) => {
-            log::warn!("ARP table not read: {e}");
-            ArpTable::default()
         }
     }
 }
 
-/// The IPv6 neighbours of this computer on `interface`; empty when they cannot be read.
+/// The IPv6 neighbours of this computer on `interface`; empty when they cannot be read (and on
+/// other systems than macOS).
 pub async fn read_ndp(interface: &str) -> Vec<Neighbor6> {
-    let Some(program) = exec::find_program(&["/usr/sbin/ndp", "/sbin/ndp"]) else {
-        return Vec::new();
-    };
-    match exec::run(&program, &["-an"], TABLE_LIMIT).await {
-        Ok(text) => parse_ndp(&text, interface),
-        Err(e) => {
-            log::warn!("NDP table not read: {e}");
-            Vec::new()
+    #[cfg(target_os = "macos")]
+    {
+        let Some(index) = route_dump::interface_index(interface) else {
+            return Vec::new();
+        };
+        match route_dump::read(true) {
+            Ok(table) => table
+                .entries
+                .into_iter()
+                .filter(|e| e.interface == index)
+                .filter_map(|e| match e.ip {
+                    IpAddr::V6(ip) => Some(Neighbor6 { ip, mac: e.mac }),
+                    IpAddr::V4(_) => None,
+                })
+                .collect(),
+            Err(e) => {
+                log::warn!("NDP table not read: {e}");
+                Vec::new()
+            }
         }
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = interface;
+        Vec::new()
     }
 }
 
@@ -237,28 +241,6 @@ mod tests {
         let table = parse_arp(linux);
         assert_eq!(table.len(), 1);
         assert_eq!(table[0].mac, "DC:39:6F:4C:F5:4C");
-    }
-
-    #[test]
-    fn reads_the_ndp_listing_of_one_interface() {
-        let text = "Neighbor                        Linklayer Address  Netif Expire    1s 5s\n\
-            fe80::1%en0                     dc:39:6f:4c:f5:4c    en0 23h59m58s S  R\n\
-            2003:de:2709:3d00::1            dc:39:6f:4c:f5:4c    en0 23h59m58s S  R\n\
-            fe80::9afa:9bff:fe34:a2b3%en0   98:fa:9b:34:a2:b3    en0 permanent R\n\
-            fe80::5%en0                     (incomplete)         en0 expired   N\n\
-            ff02::fb%en0                    33:33:0:0:0:fb       en0 permanent R\n\
-            fe80::aede:48ff:fe00:1122%en5   ac:de:48:0:11:22     en5 permanent R\n";
-        let table = parse_ndp(text, "en0");
-        let ips: Vec<String> = table.iter().map(|n| n.ip.to_string()).collect();
-        assert_eq!(
-            ips,
-            [
-                "fe80::1",
-                "2003:de:2709:3d00::1",
-                "fe80::9afa:9bff:fe34:a2b3"
-            ]
-        );
-        assert_eq!(table[2].mac, "98:FA:9B:34:A2:B3");
     }
 
     #[test]

@@ -2067,6 +2067,7 @@ name = "network-commander"
 version = "0.1.0"
 dependencies = [
  "if-addrs",
+ "libc",
  "log",
  "oui-data",
  "serde",
