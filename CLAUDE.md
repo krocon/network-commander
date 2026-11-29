@@ -60,7 +60,8 @@ src-tauri/src/                 nur lib.rs und commands/ kennen Tauri
   services/lan/ports.rs        TCP-Connect auf 22 gängige Ports, gedrosselt (Spalte TCP-Ports beim Scan)
   services/lan/portscan.rs     Port-Scan eines Geräts: Liste, Fortschritt (`lan://ports`), Stopp
   services/lan/nmap_ports.rs   Rangliste der TCP-Ports aus Nmaps `nmap-services` (NPSL, siehe NOTICE.md)
-  services/neighbors.rs        ARP (arp -an) und NDP (ndp -an) lesen, MAC normalisieren, Hersteller (oui-data)
+  services/neighbors.rs        ARP- und NDP-Tabelle lesen, MAC normalisieren, Hersteller (oui-data)
+  services/route_dump.rs       macOS: ARP/NDP per Routing-Sysctl im eigenen Prozess (einziges `unsafe`), Parser rein
   services/exec.rs             Systemprogramme starten (absoluter Pfad, Argumente, Zeitlimit, kill_on_drop)
   services/settings_store.rs   settings.json atomar (.part + rename), ≤ 1 MiB
 docs/                          architecture.md, roadmap.md, themes.md, best-practices.md
@@ -69,12 +70,12 @@ docs/                          architecture.md, roadmap.md, themes.md, best-prac
 ## Entscheidungen
 
 - **Kein Root, keine externen Werkzeuge.** ICMP über Datagram-Sockets (`socket2`, als tokio-`UdpSocket`), ARP/NDP
-  über die Tabellen des Systems, Namen über eigene DNS/mDNS/NetBIOS-Pakete, Hersteller aus `oui-data` (IEEE).
-  Gestartet werden nur `arp`, `ndp`, `route`, `ifconfig`, `networksetup` – über `exec::run`, nie über eine Shell.
+  über die Tabellen des Systems (Sysctl im eigenen Prozess), Namen über eigene DNS/mDNS/NetBIOS-Pakete, Hersteller aus `oui-data` (IEEE).
+  Gestartet werden nur `route`, `ifconfig`, `networksetup` – über `exec::run`, nie über eine Shell.
 - **Ablauf** (`services/lan/mod.rs`): Suche 2,6 s (Echo-Runden bei 0/800/1600 ms, UDP an Port 9, ARP alle 400 ms),
   jedes neue Gerät fragt sofort Namen ab (≤ 48 gleichzeitig, je 1,5 s): PTR beim Resolver, PTR per mDNS an
   `<ip>:5353`, NetBIOS an `<ip>:137`; optional TCP-Ports (≤ 96 Connects gleichzeitig, 800 ms). IPv6: Echo an
-  `ff02::1`, Zuordnung über `ndp -an` und die MAC. `stop` bricht den Task ab, `JoinSet`s räumen alles weg.
+  `ff02::1`, Zuordnung über die NDP-Tabelle und die MAC. `stop` bricht den Task ab, `JoinSet`s räumen alles weg.
 - **Bereich**: ohne Wahl das Netz der Schnittstelle, ab /22 ganz, sonst das /24 um die eigene Adresse. Ein gewählter
   Teilbereich muss im Netz der Schnittstelle liegen und hat höchstens 1024 Adressen (Rust `check_range`, gleiche
   Regeln im Frontend `rangeError`). Nur Hosts im Bereich zählen (die ARP-Tabelle kennt auch alte Einträge).
@@ -102,6 +103,9 @@ docs/                          architecture.md, roadmap.md, themes.md, best-prac
   `src-tauri/Info.plist` setzt `NSLocalNetworkUsageDescription`. Das Bundle wird ad hoc signiert
   (`bundle.macOS.signingIdentity: "-"`), sonst ist nur die Binärdatei signiert, Info.plist nicht gebunden, und
   macOS fragt nicht nach der Freigabe. Ad hoc heißt: jeder neue Build ist für macOS eine neue App und fragt neu.
+  Die ARP-Tabelle wird im eigenen Prozess gelesen (`route_dump.rs`): macOS 27 gibt sie `arp` nicht heraus, sobald ein
+  nicht von Apple signierter Prozess in der Kette darüber liegt – auch mit Freigabe der App. Aus der Shell gestartete
+  Test-Binärdateien sehen sie darum auch nicht (`real_scan` zeigt den Hinweis), nur die App.
 - **Einstellungen** sind ein JSON-Dokument in `<app-data>/settings.json`; `mergeSettings` repariert alles, alte
   Schlüssel der Suite fallen weg. Scan-Ergebnisse werden nicht gespeichert.
 - **Keine Abfrage ins Internet** (keine öffentliche IP, kein Provider).

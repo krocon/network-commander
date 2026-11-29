@@ -4,6 +4,7 @@
 pub mod exec;
 pub mod lan;
 pub mod neighbors;
+pub mod route_dump;
 pub mod settings_store;
 
 /// Where state changes go that the frontend shows live.

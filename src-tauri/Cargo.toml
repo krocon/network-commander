@@ -25,7 +25,7 @@ tauri-plugin-dialog = "2"
 tauri-plugin-log = "2"
 tauri-plugin-window-state = "2"
 thiserror = "2"
-# Sockets (ICMP echo, DNS, mDNS, NetBIOS), the helper programs (`arp`, `ndp`, `route`) and timers.
+# Sockets (ICMP echo, DNS, mDNS, NetBIOS), the helper programs (`route`, `ifconfig`) and timers.
 tokio = { version = "1", features = ["rt-multi-thread", "process", "io-util", "sync", "time", "macros", "net"] }
 # ICMP and ICMPv6 datagram sockets: ping without root (macOS, Linux with `ping_group_range`).
 socket2 = { version = "0.6", features = ["all"] }
@@ -36,11 +36,16 @@ oui-data = "0.2"
 # The language of the system (German or English messages and UI).
 sys-locale = "0.3"
 
+# The ARP and NDP tables from the kernel (`sysctl`), read in the app's own process.
+[target.'cfg(target_os = "macos")'.dependencies]
+libc = "0.2"
+
 [dev-dependencies]
 tempfile = "3"
 
 [lints.rust]
-unsafe_code = "forbid"
+# `deny`, not `forbid`: `services/route_dump.rs` reads the neighbour tables with two libc calls.
+unsafe_code = "deny"
 
 [lints.clippy]
 unwrap_used = "deny"
