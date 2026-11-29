@@ -1,9 +1,11 @@
 import {
   DEFAULT_PORT_SCAN,
   DEFAULT_SETTINGS,
+  LEARNED_PORTS_MAX,
   PORT_TOP_MAX,
   cleanLabel,
   labelMap,
+  learnPorts,
   mergeSettings,
 } from './settings.models';
 
@@ -28,6 +30,7 @@ describe('mergeSettings', () => {
     });
     expect(merged).toEqual({
       themeSelection: { mode: 'fixed', theme: 'amber', light: 'light', dark: 'matrix' },
+      language: 'system',
       detailsOpen: true,
       detailsWidth: 640,
       scanOnStart: false,
@@ -37,7 +40,9 @@ describe('mergeSettings', () => {
       scanPorts: true,
       scanMode: 'once',
       portScan: DEFAULT_PORT_SCAN,
+      learnedPorts: [],
       hiddenColumns: ['vendor'],
+      hideEmptyColumns: true,
       deviceLabels: {},
     });
     expect(mergeSettings({ detailsWidth: NaN }).detailsWidth).toBe(360);
@@ -89,5 +94,23 @@ describe('mergeSettings', () => {
       top: 1,
     });
     expect(mergeSettings({ portScan: 'all' }).portScan).toEqual(DEFAULT_PORT_SCAN);
+  });
+
+  it('keeps the language choice', () => {
+    expect(mergeSettings({}).language).toBe('system');
+    expect(mergeSettings({ language: 'en' }).language).toBe('en');
+    expect(mergeSettings({ language: 'de' }).language).toBe('de');
+    expect(mergeSettings({ language: 'fr' }).language).toBe('system');
+  });
+
+  it('keeps learned ports clean and learns only new ones', () => {
+    expect(
+      mergeSettings({ learnedPorts: [3128, 111, 111, 0, 70000, 1.5, 'x'] }).learnedPorts,
+    ).toEqual([111, 3128]);
+    const known = [22, 111];
+    expect(learnPorts(known, [22])).toBe(known);
+    expect(learnPorts(known, [3128, 8006, 22])).toEqual([22, 111, 3128, 8006]);
+    const full = Array.from({ length: LEARNED_PORTS_MAX }, (_, i) => i + 1);
+    expect(learnPorts(full, [60000])).toBe(full);
   });
 });

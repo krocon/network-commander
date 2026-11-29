@@ -33,6 +33,8 @@ socket2 = { version = "0.6", features = ["all"] }
 if-addrs = "0.15"
 # Vendor of a MAC address: the IEEE registries (MA-L, MA-M, MA-S), compiled in.
 oui-data = "0.2"
+# The language of the system (German or English messages and UI).
+sys-locale = "0.3"
 
 [dev-dependencies]
 tempfile = "3"

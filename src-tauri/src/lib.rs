@@ -5,6 +5,7 @@
 
 pub mod commands;
 pub mod error;
+pub mod i18n;
 pub mod models;
 pub mod services;
 
@@ -102,6 +103,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             commands::system::system_info,
             commands::system::set_window_chrome,
+            commands::system::set_language,
             commands::settings::settings_load,
             commands::settings::settings_save,
             commands::files::file_save_text,

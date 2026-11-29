@@ -25,6 +25,8 @@ export abstract class BackendApi {
 
   abstract systemInfo(): Promise<SystemInfo>;
   abstract setWindowChrome(color: string, dark: boolean | null): Promise<void>;
+  /** The language of the messages of the backend (errors, hints). */
+  abstract setLanguage(language: string): Promise<void>;
 
   abstract loadSettings(): Promise<unknown>;
   abstract saveSettings(settings: object): Promise<void>;
@@ -52,6 +54,7 @@ export class TauriBackendApi extends BackendApi {
   systemInfo = () => call<SystemInfo>('system_info');
   setWindowChrome = (color: string, dark: boolean | null) =>
     call<void>('set_window_chrome', { color, dark });
+  setLanguage = (language: string) => call<void>('set_language', { language });
 
   loadSettings = () => call<unknown>('settings_load');
   saveSettings = (settings: object) => call<void>('settings_save', { settings });

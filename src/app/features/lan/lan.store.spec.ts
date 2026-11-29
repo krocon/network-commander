@@ -23,7 +23,13 @@ describe('LanStore', () => {
   it('passes interface, range and port check of the settings; an unknown interface is automatic', async () => {
     const range = { first: '192.168.178.10', last: '192.168.178.20' };
     const store = await create({ scanInterface: 'en7', scanRange: range, scanPorts: false });
-    expect(store.options(false)).toEqual({ interface: 'en7', range, ports: false, keep: false });
+    expect(store.options(false)).toEqual({
+      interface: 'en7',
+      range,
+      ports: false,
+      extraPorts: [],
+      keep: false,
+    });
     TestBed.inject(SettingsService).update({ scanInterface: 'en9' });
     expect(store.options(true).interface).toBeNull();
   });
@@ -74,8 +80,23 @@ describe('LanStore', () => {
     api.emitPortScan({ ...store.portScan(), scanId: 0, open: [] });
     expect(store.portScan().open).toEqual([22]);
 
+    // the open port is learned and stored first
+    await TestBed.inject(SettingsService).whenSaved();
     api.failure = { code: 'invalid_input', message: 'kein Gerät der Liste' };
     await store.startPortScan('10.0.0.1');
     expect(store.portScanError()).toContain('kein Gerät der Liste');
+  });
+
+  it('remembers open ports of port scans and checks them from then on', async () => {
+    const store = await create({ learnedPorts: [22] });
+    await store.startPortScan('192.168.178.4');
+    expect(api.portScans[0].spec).toEqual({ kind: 'common', top: 1000, extra: [22] });
+    api.emitPortScan({ ...store.portScan(), done: 50, open: [22, 111] });
+    api.emitPortScan({ ...store.portScan(), done: 90, open: [22, 111, 3128], running: false });
+    const settings = TestBed.inject(SettingsService);
+    expect(settings.settings().learnedPorts).toEqual([22, 111, 3128]);
+    expect(store.options(false).extraPorts).toEqual([22, 111, 3128]);
+    await store.startPortScan('192.168.178.1');
+    expect(api.portScans[1].spec).toEqual({ kind: 'common', top: 1000, extra: [22, 111, 3128] });
   });
 });

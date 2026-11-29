@@ -10,6 +10,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { Trash2 } from 'lucide';
+import { I18n } from '../../core/i18n/i18n.service';
 import { LanInterface, LanRange } from '../../core/models/models';
 import { SettingsService } from '../../core/settings/settings.service';
 import { Icon } from '../../shared/icon';
@@ -36,10 +37,10 @@ import {
       <form (submit)="scan($event)">
         <div class="halves">
           <section aria-labelledby="setup-iface">
-            <h2 id="setup-iface">Alle Schnittstellen</h2>
+            <h2 id="setup-iface">{{ t().setup.allInterfaces }}</h2>
             <p class="dim center">({{ names() }})</p>
             <select
-              aria-label="Netzwerkschnittstelle"
+              [attr.aria-label]="t().setup.interface"
               (change)="chooseInterface($any($event.target).value)"
             >
               @for (i of lan.interfaces(); track i.name) {
@@ -50,33 +51,29 @@ import {
             </select>
             @if (iface(); as i) {
               <dl>
-                <dt>Name</dt>
-                <dd>{{ i.hardwarePort ?? '–' }}{{ i.isDefault ? ' (Standard-Route)' : '' }}</dd>
-                <dt>MAC</dt>
+                <dt>{{ t().setup.name }}</dt>
+                <dd>{{ i.hardwarePort ?? '–' }}{{ i.isDefault ? t().setup.defaultRoute : '' }}</dd>
+                <dt>{{ t().setup.mac }}</dt>
                 <dd class="mono">{{ i.mac ?? '–' }}</dd>
-                <dt>IP / Maske</dt>
+                <dt>{{ t().setup.ipMask }}</dt>
                 <dd class="mono">{{ i.address }}<span class="gap"></span>{{ i.netmask }}</dd>
-                <dt>Gateway</dt>
+                <dt>{{ t().setup.gateway }}</dt>
                 <dd class="mono">{{ i.gateway ?? '–' }}</dd>
               </dl>
             } @else {
-              <p class="dim">Keine Schnittstelle mit IPv4-Adresse gefunden.</p>
+              <p class="dim">{{ t().setup.noInterface }}</p>
             }
           </section>
           <section aria-labelledby="setup-range">
-            <h2 id="setup-range">Teilbereich</h2>
+            <h2 id="setup-range">{{ t().setup.subrange }}</h2>
             <p class="dim center">{{ sizeText() }}</p>
             <div class="saved">
               <select
-                aria-label="Gespeicherte Bereiche"
+                [attr.aria-label]="t().setup.savedRanges"
                 (change)="pickSaved($any($event.target).value)"
               >
                 <option value="" [selected]="savedValue() === ''">
-                  {{
-                    saved().length === 0
-                      ? 'Keine gespeicherten Bereiche'
-                      : 'Gespeicherter Bereich …'
-                  }}
+                  {{ saved().length === 0 ? t().setup.noSaved : t().setup.savedRange }}
                 </option>
                 @for (r of saved(); track rangeLabel(r)) {
                   <option [value]="rangeLabel(r)" [selected]="rangeLabel(r) === savedValue()">
@@ -87,8 +84,8 @@ import {
               <button
                 type="button"
                 class="icon"
-                title="Gespeicherten Bereich löschen"
-                aria-label="Gespeicherten Bereich löschen"
+                [title]="t().setup.deleteSaved"
+                [attr.aria-label]="t().setup.deleteSaved"
                 [disabled]="savedValue() === ''"
                 (click)="deleteSaved()"
               >
@@ -96,7 +93,7 @@ import {
               </button>
             </div>
             <div class="range">
-              <label for="setup-from">Von</label>
+              <label for="setup-from">{{ t().setup.from }}</label>
               <input
                 #from
                 id="setup-from"
@@ -108,9 +105,9 @@ import {
                 (input)="first.set($any($event.target).value)"
               />
               <button type="button" class="outline" [disabled]="!canSave()" (click)="save()">
-                Speichern
+                {{ t().common.save }}
               </button>
-              <label for="setup-to">Bis</label>
+              <label for="setup-to">{{ t().setup.to }}</label>
               <input
                 id="setup-to"
                 type="text"
@@ -121,7 +118,7 @@ import {
                 (input)="last.set($any($event.target).value)"
               />
               <button type="button" class="outline" [disabled]="!iface()" (click)="reset()">
-                Zurücksetzen
+                {{ t().common.reset }}
               </button>
             </div>
             @if (error(); as e) {
@@ -131,9 +128,11 @@ import {
         </div>
         <div class="buttons">
           <button type="submit" class="primary" [disabled]="!iface() || error() !== null">
-            Scannen
+            {{ t().common.scan }}
           </button>
-          <button type="button" class="outline" (click)="close()">Schließen</button>
+          <button type="button" class="outline" (click)="close()">
+            {{ t().common.close }}
+          </button>
         </div>
       </form>
     </dialog>
@@ -241,6 +240,7 @@ export class ScanSetupDialog implements AfterViewInit {
   readonly closed = output<boolean>();
 
   protected readonly lan = inject(LanStore);
+  protected readonly t = inject(I18n).t;
   private readonly settings = inject(SettingsService);
   protected readonly trash = Trash2;
   protected readonly rangeLabel = rangeLabel;
@@ -263,7 +263,7 @@ export class ScanSetupDialog implements AfterViewInit {
   );
   protected readonly error = computed(() => {
     const i = this.iface();
-    return i ? rangeError(this.first(), this.last(), i) : null;
+    return i ? rangeError(this.first(), this.last(), i, this.t()) : null;
   });
   protected readonly range = computed<LanRange>(() => ({
     first: this.first().trim(),
@@ -282,8 +282,7 @@ export class ScanSetupDialog implements AfterViewInit {
   );
   protected readonly sizeText = computed(() => {
     if (this.error() !== null || !this.iface()) return '';
-    const n = rangeSize(this.range());
-    return n === 1 ? '1 Adresse' : `${n} Adressen`;
+    return this.t().setup.addresses(rangeSize(this.range()));
   });
 
   constructor() {

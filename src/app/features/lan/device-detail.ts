@@ -1,5 +1,6 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, input, output } from '@angular/core';
 import { Pencil } from 'lucide';
+import { I18n } from '../../core/i18n/i18n.service';
 import { IDLE_PORT_SCAN, LanNetwork, PortScanState } from '../../core/models/models';
 import { DeviceLabel } from '../../core/settings/settings.models';
 import { Icon } from '../../shared/icon';
@@ -22,7 +23,7 @@ interface Line {
       <header>
         <h2 [title]="r.hostname || r.ipv4">{{ r.hostname || r.ipv4 || r.mac }}</h2>
         <button type="button" class="outline" (click)="editName.emit()">
-          <app-icon [icon]="pencil" [size]="14" /> Name
+          <app-icon [icon]="pencil" [size]="14" /> {{ t().common.name }}
         </button>
       </header>
       <dl>
@@ -52,21 +53,21 @@ interface Line {
         <p class="comment">{{ comment }}</p>
       }
     } @else {
-      <p class="dim empty">Ein Gerät in der Liste wählen.</p>
+      <p class="dim empty">{{ t().detail.choose }}</p>
     }
     @if (network(); as net) {
-      <section aria-label="Gescanntes Netz">
-        <h3>Netzwerk</h3>
+      <section [attr.aria-label]="t().detail.scannedNetwork">
+        <h3>{{ t().detail.network }}</h3>
         <dl>
-          <dt>Schnittstelle</dt>
+          <dt>{{ t().detail.interface }}</dt>
           <dd class="mono">{{ net.interface }}</dd>
-          <dt>Diese Adresse</dt>
+          <dt>{{ t().detail.thisAddress }}</dt>
           <dd class="mono">{{ net.address }}/{{ net.prefix }}</dd>
-          <dt>MAC-Adresse</dt>
+          <dt>{{ t().detail.macAddress }}</dt>
           <dd class="mono">{{ net.mac ?? '–' }}</dd>
-          <dt>Router</dt>
+          <dt>{{ t().detail.router }}</dt>
           <dd class="mono">{{ net.gateway ?? '–' }}</dd>
-          <dt>Bereich</dt>
+          <dt>{{ t().detail.range }}</dt>
           <dd class="mono">{{ net.first }} – {{ net.last }}</dd>
         </dl>
       </section>
@@ -155,39 +156,38 @@ export class DeviceDetail {
   readonly stopPortScan = output<void>();
   readonly setupPortScan = output<void>();
 
+  protected readonly t = inject(I18n).t;
   protected readonly pencil = Pencil;
 
   protected readonly lines = computed<Line[]>(() => {
     const r = this.row();
     if (!r) return [];
+    const m = this.t();
+    const t = m.detail;
     const d = r.device;
     const one = (v: string | null | undefined) => (v ? [v] : []);
-    const role = roleText(d);
+    const role = roleText(d, m);
     return [
-      { label: 'IPv4-Adresse', values: one(d.ipv4), mono: true },
-      { label: 'IPv6-Adressen', values: [...d.ipv6Local, ...d.ipv6Global], mono: true },
-      { label: 'MAC-Adresse', values: one(d.mac), mono: true },
+      { label: t.ipv4, values: one(d.ipv4), mono: true },
+      { label: t.ipv6, values: [...d.ipv6Local, ...d.ipv6Global], mono: true },
+      { label: t.macAddress, values: one(d.mac), mono: true },
       {
-        label: 'Hersteller',
-        values: d.vendor
-          ? [d.vendor]
-          : d.randomMac
-            ? ['Private (zufällige) Adresse, kein Hersteller']
-            : [],
+        label: t.vendor,
+        values: d.vendor ? [d.vendor] : d.randomMac ? [t.privateMac] : [],
       },
-      { label: 'Ping', values: d.pingMs === null ? ['keine Antwort'] : [pingText(d.pingMs)] },
-      ...(role ? [{ label: 'Rolle', values: [role] }] : []),
-      ...(this.label()?.name ? [{ label: 'Eigener Name', values: one(this.label()?.name) }] : []),
-      { label: 'DNS-Name', values: one(d.dnsName) },
-      { label: 'mDNS-Name', values: one(d.mdnsName) },
-      { label: 'SMB-Name', values: one(d.netbiosName) },
-      { label: 'SMB-Domäne', values: one(d.netbiosGroup) },
+      { label: t.ping, values: d.pingMs === null ? [t.noAnswer] : [pingText(d.pingMs)] },
+      ...(role ? [{ label: t.role, values: [role] }] : []),
+      ...(this.label()?.name ? [{ label: t.ownName, values: one(this.label()?.name) }] : []),
+      { label: t.dnsName, values: one(d.dnsName) },
+      { label: t.mdnsName, values: one(d.mdnsName) },
+      { label: t.smbName, values: one(d.netbiosName) },
+      { label: t.smbDomain, values: one(d.netbiosGroup) },
       {
-        label: 'TCP-Ports',
+        label: t.tcpPorts,
         values:
           d.openPorts === null
             ? []
-            : [d.openPorts.length > 0 ? portsText(d.openPorts) : 'keiner offen'],
+            : [d.openPorts.length > 0 ? portsText(d.openPorts) : t.noneOpen],
       },
     ];
   });

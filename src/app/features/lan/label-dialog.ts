@@ -3,6 +3,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   ElementRef,
+  inject,
   input,
   output,
   viewChild,
@@ -13,6 +14,7 @@ import {
   NAME_MAX,
   cleanLabel,
 } from '../../core/settings/settings.models';
+import { I18n } from '../../core/i18n/i18n.service';
 
 /** What the dialog ends with: the new label (`null` = removed), or nothing when cancelled. */
 export interface LabelResult {
@@ -26,21 +28,21 @@ export interface LabelResult {
   template: `
     <dialog #dialog aria-labelledby="label-title" (close)="cancel()">
       <form method="dialog" (submit)="save($event, name.value, comment.value)">
-        <h2 id="label-title">Gerät benennen</h2>
+        <h2 id="label-title">{{ t().label.title }}</h2>
         <p class="dim">{{ subject() }}</p>
         <label>
-          Name
+          {{ t().label.name }}
           <input
             #name
             type="text"
             spellcheck="false"
             [maxLength]="nameMax"
             [value]="initial()?.name ?? ''"
-            [placeholder]="networkName() || 'z. B. Drucker Büro'"
+            [placeholder]="networkName() || t().label.placeholder"
           />
         </label>
         <label>
-          Kommentar
+          {{ t().label.comment }}
           <textarea
             #comment
             rows="4"
@@ -49,10 +51,14 @@ export interface LabelResult {
           ></textarea>
         </label>
         <div class="buttons">
-          <button type="button" class="outline" (click)="remove()">Zurücksetzen</button>
+          <button type="button" class="outline" (click)="remove()">
+            {{ t().common.reset }}
+          </button>
           <span class="grow"></span>
-          <button type="button" class="outline" (click)="cancel()">Abbrechen</button>
-          <button type="submit" class="primary">Speichern</button>
+          <button type="button" class="outline" (click)="cancel()">
+            {{ t().common.cancel }}
+          </button>
+          <button type="submit" class="primary">{{ t().common.save }}</button>
         </div>
       </form>
     </dialog>
@@ -107,6 +113,7 @@ export class LabelDialog implements AfterViewInit {
   /** The result, or `null` when cancelled. */
   readonly closed = output<LabelResult | null>();
 
+  protected readonly t = inject(I18n).t;
   protected readonly nameMax = NAME_MAX;
   protected readonly commentMax = COMMENT_MAX;
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');

@@ -1,5 +1,6 @@
 /** Pure logic of the scan setup dialog: checks a range the way the backend does. */
 
+import { Messages, de } from '../../core/i18n/messages.de';
 import { LanInterface, LanRange } from '../../core/models/models';
 
 /** Most addresses one scan probes (a /22), as in Rust (`network::MAX_ADDRESSES`). */
@@ -29,18 +30,23 @@ export function hostBounds(iface: LanInterface): [number, number] {
   return iface.prefix >= 31 ? [network, network + size - 1] : [network + 1, network + size - 2];
 }
 
-/** What is wrong with a range, in words; `null` when it can be scanned. */
-export function rangeError(first: string, last: string, iface: LanInterface): string | null {
+/** What is wrong with a range, in words of `m`; `null` when it can be scanned. */
+export function rangeError(
+  first: string,
+  last: string,
+  iface: LanInterface,
+  m: Messages,
+): string | null {
   const a = ipNumber(first);
   const b = ipNumber(last);
-  if (a === null) return '„Von“ ist keine IPv4-Adresse.';
-  if (b === null) return '„Bis“ ist keine IPv4-Adresse.';
+  if (a === null) return m.setup.errFrom;
+  if (b === null) return m.setup.errTo;
   const [low, high] = hostBounds(iface);
   if (a < low || a > high || b < low || b > high) {
-    return `Der Bereich muss im Netz von ${iface.name} liegen (${ipText(low)} – ${ipText(high)}).`;
+    return m.setup.errOutside(iface.name, ipText(low), ipText(high));
   }
-  if (a > b) return '„Von“ muss vor „Bis“ liegen.';
-  if (b - a + 1 > MAX_ADDRESSES) return `Höchstens ${MAX_ADDRESSES} Adressen auf einmal.`;
+  if (a > b) return m.setup.errOrder;
+  if (b - a + 1 > MAX_ADDRESSES) return m.setup.errSize(MAX_ADDRESSES);
   return null;
 }
 
@@ -64,5 +70,5 @@ export function defaultRange(iface: LanInterface): LanRange {
 
 /** The saved ranges that fit the subnet of the interface. */
 export function rangesFor(ranges: readonly LanRange[], iface: LanInterface): LanRange[] {
-  return ranges.filter((r) => rangeError(r.first, r.last, iface) === null);
+  return ranges.filter((r) => rangeError(r.first, r.last, iface, de) === null);
 }

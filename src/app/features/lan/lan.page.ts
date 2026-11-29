@@ -27,6 +27,7 @@ import {
 } from 'lucide';
 import { ActionService } from '../../core/actions/action.service';
 import { BackendApi } from '../../core/api/backend-api';
+import { I18n } from '../../core/i18n/i18n.service';
 import { DETAILS_MAX, DETAILS_MIN, ScanMode } from '../../core/settings/settings.models';
 import { SettingsService } from '../../core/settings/settings.service';
 import { SystemStore } from '../../core/state/system.store';
@@ -41,9 +42,10 @@ import { PortScanDialog, PortScanResult } from './port-scan-dialog';
 import { portScanSummary } from './port-scan-logic';
 import { ScanSetupDialog } from './scan-setup-dialog';
 import {
-  DEVICE_COLUMNS,
   DeviceRow,
   countText,
+  deviceColumns,
+  emptyColumns,
   devicesCsv,
   isRunning,
   phaseText,
@@ -71,7 +73,7 @@ import { LanStore } from './lan.store';
     RouterLink,
   ],
   template: `
-    <header class="toolbar" role="toolbar" aria-label="Scan">
+    <header class="toolbar" role="toolbar" [attr.aria-label]="t().lan.toolbar">
       <div class="group">
         <div class="split">
           @if (lan.running()) {
@@ -82,7 +84,7 @@ import { LanStore } from './lan.store';
               (click)="lan.stop()"
             >
               <app-icon [icon]="square" [size]="18" />
-              <span>{{ lan.live() ? 'Live anhalten' : 'Anhalten' }}</span>
+              <span>{{ lan.live() ? t().lan.stopLive : t().lan.stop }}</span>
             </button>
           } @else {
             <button
@@ -93,15 +95,15 @@ import { LanStore } from './lan.store';
               (click)="lan.start()"
             >
               <app-icon [icon]="live() ? refresh : play" [size]="18" />
-              <span>{{ live() ? 'Live-Scan' : 'Scannen' }}</span>
+              <span>{{ live() ? t().lan.liveScan : t().common.scan }}</span>
             </button>
           }
           <button
             #modeButton
             type="button"
             class="chevron"
-            title="Art des Scans wählen"
-            aria-label="Art des Scans wählen"
+            [title]="t().lan.chooseMode"
+            [attr.aria-label]="t().lan.chooseMode"
             aria-haspopup="menu"
             [attr.aria-expanded]="modeMenu()"
             (click)="modeMenu.set(!modeMenu())"
@@ -118,7 +120,7 @@ import { LanStore } from './lan.store';
             <div
               class="menu"
               role="menu"
-              aria-label="Art des Scans"
+              [attr.aria-label]="t().lan.mode"
               tabindex="-1"
               (keydown.escape)="modeMenu.set(false); modeButton.focus()"
             >
@@ -129,7 +131,7 @@ import { LanStore } from './lan.store';
                 (click)="setMode('once')"
               >
                 <app-icon class="mark" [icon]="check" [size]="14" [class.off]="live()" />
-                <app-icon [icon]="play" [size]="14" /> Einmaliger Scan
+                <app-icon [icon]="play" [size]="14" /> {{ t().lan.onceScan }}
               </button>
               <button
                 type="button"
@@ -138,7 +140,7 @@ import { LanStore } from './lan.store';
                 (click)="setMode('live')"
               >
                 <app-icon class="mark" [icon]="check" [size]="14" [class.off]="!live()" />
-                <app-icon [icon]="refresh" [size]="14" /> Live-Scan
+                <app-icon [icon]="refresh" [size]="14" /> {{ t().lan.liveScan }}
               </button>
             </div>
           }
@@ -151,7 +153,7 @@ import { LanStore } from './lan.store';
           (click)="editName()"
         >
           <app-icon [icon]="pencil" [size]="18" />
-          <span>Name</span>
+          <span>{{ t().common.name }}</span>
         </button>
         <button
           type="button"
@@ -161,7 +163,7 @@ import { LanStore } from './lan.store';
           (click)="lan.clear()"
         >
           <app-icon [icon]="eraser" [size]="18" />
-          <span>Leeren</span>
+          <span>{{ t().lan.clear }}</span>
         </button>
         <button
           type="button"
@@ -171,25 +173,25 @@ import { LanStore } from './lan.store';
           (click)="openSetup()"
         >
           <app-icon [icon]="sliders" [size]="18" />
-          <span>Bereich</span>
+          <span>{{ t().lan.range }}</span>
         </button>
         <a class="tool" routerLink="/settings" [title]="actions.hint('OPEN_SETTINGS')">
           <app-icon [icon]="gear" [size]="18" />
-          <span>Einstellungen</span>
+          <span>{{ t().lan.settings }}</span>
         </a>
       </div>
       <div class="title">
         <span>
           {{ title() }}
           @if (lan.live()) {
-            <span class="live">Live</span>
+            <span class="live">{{ t().lan.live }}</span>
           }
         </span>
         @if (scanning()) {
           <div
             class="progress"
             role="progressbar"
-            aria-label="Fortschritt des Scans"
+            [attr.aria-label]="t().lan.progress"
             aria-valuemin="0"
             aria-valuemax="100"
             [attr.aria-valuenow]="percent()"
@@ -204,9 +206,9 @@ import { LanStore } from './lan.store';
           <input
             #searchInput
             type="search"
-            placeholder="Suchen"
             spellcheck="false"
-            aria-label="Geräte durchsuchen"
+            [placeholder]="t().lan.search"
+            [attr.aria-label]="t().lan.searchDevices"
             [value]="query()"
             (input)="query.set($any($event.target).value)"
             (keydown.escape)="query.set('')"
@@ -219,7 +221,7 @@ import { LanStore } from './lan.store';
           (click)="actions.run('COLOR_SCHEME')"
         >
           <app-icon [icon]="palette" [size]="18" />
-          <span>Farbschema</span>
+          <span>{{ t().lan.colorScheme }}</span>
         </button>
         <button
           type="button"
@@ -229,7 +231,7 @@ import { LanStore } from './lan.store';
           (click)="toggleDetails()"
         >
           <app-icon [icon]="panel" [size]="18" />
-          <span>Details</span>
+          <span>{{ t().lan.details }}</span>
         </button>
       </div>
     </header>
@@ -256,7 +258,7 @@ import { LanStore } from './lan.store';
           orientation="vertical"
           pane="after"
           controls="device-detail"
-          label="Breite der Details ändern"
+          [label]="t().lan.detailsWidth"
           [size]="detailsWidth()"
           [min]="detailsMin"
           [max]="detailsMax"
@@ -495,6 +497,7 @@ import { LanStore } from './lan.store';
 export class LanPage {
   protected readonly lan = inject(LanStore);
   protected readonly settings = inject(SettingsService);
+  protected readonly t = inject(I18n).t;
   protected readonly actions = inject(ActionService);
   private readonly system = inject(SystemStore);
   private readonly api = inject(BackendApi);
@@ -523,7 +526,11 @@ export class LanPage {
   protected readonly setupOpen = signal(false);
   protected readonly portSetupOpen = signal(false);
   protected readonly portScanLabel = computed(() =>
-    portScanSummary(this.settings.settings().portScan),
+    portScanSummary(
+      this.settings.settings().portScan,
+      this.t(),
+      this.settings.settings().learnedPorts.length,
+    ),
   );
   /** The mode chosen for the next start. */
   protected readonly live = computed(() => this.settings.settings().scanMode === 'live');
@@ -531,12 +538,28 @@ export class LanPage {
   /** The width while the splitter is dragged; stored at the end of the drag. */
   protected readonly liveWidth = signal<number | null>(null);
 
-  protected readonly columns = computed(() => {
-    const hidden = new Set(this.settings.settings().hiddenColumns);
-    return DEVICE_COLUMNS.filter((c) => !hidden.has(c.property));
-  });
+  protected readonly columns = computed(
+    () => {
+      const s = this.settings.settings();
+      const hidden = new Set<string>(s.hiddenColumns);
+      const all = deviceColumns(this.t()).filter((c) => !hidden.has(c.property));
+      if (!s.hideEmptyColumns) return all;
+      const empty = emptyColumns(
+        this.rows(),
+        all.map((c) => c.property),
+      );
+      const shown = all.filter((c) => !empty.has(c.property));
+      return shown.length > 0 ? shown : all;
+    },
+    // the table builds its model per column set: an equal set keeps it
+    {
+      equal: (a, b) =>
+        a.length === b.length &&
+        a.every((c, i) => c.property === b[i].property && c.label === b[i].label),
+    },
+  );
   private readonly rows = computed(() =>
-    toRows(this.lan.state().devices, this.settings.settings().deviceLabels),
+    toRows(this.lan.state().devices, this.settings.settings().deviceLabels, this.t()),
   );
   protected readonly shown = computed(() => searchRows(this.rows(), this.columns(), this.query()));
   protected readonly selectedRow = computed(
@@ -551,15 +574,15 @@ export class LanPage {
   protected readonly detailsWidth = computed(
     () => this.liveWidth() ?? this.settings.settings().detailsWidth,
   );
-  protected readonly title = computed(() => scanTitle(this.lan.state()));
+  protected readonly title = computed(() => scanTitle(this.lan.state(), this.t()));
   protected readonly percent = computed(() => Math.round(this.lan.state().progress * 100));
   protected readonly phase = computed(() =>
     this.lan.live() && !this.scanning()
-      ? 'Live-Scan: nächste Runde in Kürze …'
-      : phaseText(this.lan.state()),
+      ? this.t().lan.phase.liveNext
+      : phaseText(this.lan.state(), this.t()),
   );
   protected readonly count = computed(() =>
-    countText(this.shown().length, this.lan.state().devices.length),
+    countText(this.shown().length, this.lan.state().devices.length, this.t()),
   );
   protected readonly canScan = computed(
     () => this.api.available && (this.system.info()?.scanSupported ?? true),
@@ -573,10 +596,10 @@ export class LanPage {
     if (!this.api.available) {
       out.push({
         kind: 'hint',
-        text: 'Die Oberfläche läuft ohne Desktop-Backend: scannen geht nur in der App („pnpm tauri:dev“).',
+        text: this.t().lan.noBackend,
       });
     } else if (this.system.info()?.scanSupported === false) {
-      out.push({ kind: 'hint', text: 'Der LAN-Scan läuft vorerst nur unter macOS.' });
+      out.push({ kind: 'hint', text: this.t().lan.macOnly });
     }
     for (const hint of this.lan.state().hints) out.push({ kind: 'hint', text: hint });
     return out;
@@ -665,7 +688,12 @@ export class LanPage {
   private async exportCsv(): Promise<void> {
     const content = devicesCsv(this.shown(), this.columns());
     try {
-      await saveText(this.api, exportFileName('Geraete', 'csv', new Date()), content, 'text/csv');
+      await saveText(
+        this.api,
+        exportFileName(this.t().lan.exportName, 'csv', new Date()),
+        content,
+        'text/csv',
+      );
     } catch (e) {
       console.warn('export failed', e);
     }

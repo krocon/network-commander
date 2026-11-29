@@ -1,3 +1,4 @@
+import { Messages } from '../../core/i18n/messages.de';
 import { PortScanSpec, PortScanState } from '../../core/models/models';
 import { PORT_TOP_MAX, PortScanSettings } from '../../core/settings/settings.models';
 
@@ -5,13 +6,13 @@ import { PORT_TOP_MAX, PortScanSettings } from '../../core/settings/settings.mod
 export const MAX_LIST_ENTRIES = 200;
 
 /** `80, 443, 1000-1100` → the ports, sorted, each once; or what is wrong, in words. */
-export function parsePortList(text: string): number[] | string {
+export function parsePortList(text: string, m: Messages): number[] | string {
   const entries = text
     .split(/[,; \n]/)
     .map((e) => e.trim())
     .filter((e) => e.length > 0);
-  if (entries.length === 0) return 'keine Ports angegeben';
-  if (entries.length > MAX_LIST_ENTRIES) return `höchstens ${MAX_LIST_ENTRIES} Einträge`;
+  if (entries.length === 0) return m.ports.errNone;
+  if (entries.length > MAX_LIST_ENTRIES) return m.ports.errMany(MAX_LIST_ENTRIES);
   const port = (v: string): number | null => {
     const t = v.trim();
     if (!/^\d{1,5}$/.test(t)) return null;
@@ -24,13 +25,13 @@ export function parsePortList(text: string): number[] | string {
     if (dash >= 0) {
       const a = port(entry.slice(0, dash));
       const b = port(entry.slice(dash + 1));
-      if (a === null) return `„${entry.slice(0, dash).trim()}“ ist kein Port (1–65535)`;
-      if (b === null) return `„${entry.slice(dash + 1).trim()}“ ist kein Port (1–65535)`;
-      if (a > b) return `„${entry}“: Anfang nach Ende`;
+      if (a === null) return m.ports.errPort(entry.slice(0, dash).trim());
+      if (b === null) return m.ports.errPort(entry.slice(dash + 1).trim());
+      if (a > b) return m.ports.errOrder(entry);
       for (let p = a; p <= b; p++) out.add(p);
     } else {
       const p = port(entry);
-      if (p === null) return `„${entry}“ ist kein Port (1–65535)`;
+      if (p === null) return m.ports.errPort(entry);
       out.add(p);
     }
   }
@@ -38,46 +39,46 @@ export function parsePortList(text: string): number[] | string {
 }
 
 /** What is wrong with the setting, in words; `null` when it can be scanned. */
-export function portScanError(s: PortScanSettings): string | null {
+export function portScanError(s: PortScanSettings, m: Messages): string | null {
   if (s.kind === 'common') {
     return Number.isInteger(s.top) && s.top >= 1 && s.top <= PORT_TOP_MAX
       ? null
-      : `1 bis ${PORT_TOP_MAX} Ports`;
+      : m.ports.errTop(PORT_TOP_MAX);
   }
   if (s.kind === 'list') {
-    const ports = parsePortList(s.list);
+    const ports = parsePortList(s.list, m);
     return typeof ports === 'string' ? ports : null;
   }
   return null;
 }
 
 /** The setting as the backend takes it. */
-export function portScanSpec(s: PortScanSettings): PortScanSpec {
+export function portScanSpec(s: PortScanSettings, learned: readonly number[]): PortScanSpec {
   switch (s.kind) {
     case 'all':
       return { kind: 'all' };
     case 'list':
       return { kind: 'list', list: s.list };
     default:
-      return { kind: 'common', top: s.top };
+      return { kind: 'common', top: s.top, extra: [...learned] };
   }
 }
 
 /** How the setting reads in the menu. */
-export function portScanSummary(s: PortScanSettings): string {
+export function portScanSummary(s: PortScanSettings, m: Messages, learned = 0): string {
   switch (s.kind) {
     case 'all':
-      return 'alle 65535 Ports';
+      return m.ports.summaryAll;
     case 'list':
       return s.list.trim() || '–';
     default:
-      return s.top === 1 ? 'der häufigste Port' : `die ${s.top} häufigsten Ports`;
+      return m.ports.summaryTop(s.top) + (learned > 0 ? m.ports.andLearned(learned) : '');
   }
 }
 
-/** `412 von 1000 Ports` */
-export function portProgressText(state: PortScanState): string {
-  return `${state.done.toLocaleString('de-DE')} von ${state.total.toLocaleString('de-DE')} Ports`;
+/** `412 von 1.000 Ports` */
+export function portProgressText(state: PortScanState, m: Messages): string {
+  return m.ports.of(state.done.toLocaleString(m.locale), state.total.toLocaleString(m.locale));
 }
 
 /** 0 … 1 */

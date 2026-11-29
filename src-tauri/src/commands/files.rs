@@ -28,7 +28,10 @@ async fn save_with_dialog(
     content: String,
 ) -> AppResult<Option<String>> {
     if content.len() > MAX_EXPORT_BYTES {
-        return Err(AppError::invalid("die Datei ist zu groß"));
+        return Err(AppError::invalid(crate::tr!(
+            "die Datei ist zu groß",
+            "the file is too large"
+        )));
     }
     let Some(path) = pick_save_path(app, default_name).await? else {
         return Ok(None);

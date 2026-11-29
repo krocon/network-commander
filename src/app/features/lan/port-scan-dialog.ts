@@ -4,11 +4,13 @@ import {
   Component,
   ElementRef,
   computed,
+  inject,
   input,
   output,
   signal,
   viewChild,
 } from '@angular/core';
+import { I18n } from '../../core/i18n/i18n.service';
 import { PORT_TOP_MAX, PortScanSettings } from '../../core/settings/settings.models';
 import { portScanError } from './port-scan-logic';
 
@@ -25,12 +27,12 @@ export interface PortScanResult {
   template: `
     <dialog #dialog aria-labelledby="ports-title" (close)="cancel()">
       <form method="dialog" (submit)="finish($event, true)">
-        <h2 id="ports-title">Port-Scan einrichten</h2>
+        <h2 id="ports-title">{{ t().ports.dialogTitle }}</h2>
         @if (subject()) {
           <p class="dim">{{ subject() }}</p>
         }
         <fieldset>
-          <legend class="sr-only">Welche Ports</legend>
+          <legend class="sr-only">{{ t().ports.which }}</legend>
           <label class="choice">
             <input
               type="radio"
@@ -39,18 +41,18 @@ export interface PortScanResult {
               [checked]="draft().kind === 'common'"
               (change)="set({ kind: 'common' })"
             />
-            Die
+            {{ t().ports.the }}
             <input
               class="top"
               type="number"
               min="1"
               [max]="topMax"
-              aria-label="Anzahl der häufigsten Ports"
+              [attr.aria-label]="t().ports.countLabel"
               [value]="draft().top"
               (focus)="set({ kind: 'common' })"
               (input)="set({ kind: 'common', top: $any($event.target).valueAsNumber })"
             />
-            häufigsten TCP-Ports
+            {{ t().ports.mostCommon }}
           </label>
           <label class="choice">
             <input
@@ -60,7 +62,7 @@ export interface PortScanResult {
               [checked]="draft().kind === 'all'"
               (change)="set({ kind: 'all' })"
             />
-            Alle TCP-Ports (65535, etwa 3–4 Minuten je Gerät)
+            {{ t().ports.all }}
           </label>
           <label class="choice">
             <input
@@ -70,31 +72,30 @@ export interface PortScanResult {
               [checked]="draft().kind === 'list'"
               (change)="set({ kind: 'list' })"
             />
-            Diese Ports:
+            {{ t().ports.these }}
           </label>
           <input
             class="list mono"
             type="text"
             spellcheck="false"
-            aria-label="Eigene Ports"
+            [attr.aria-label]="t().ports.ownPorts"
             placeholder="80, 443, 1000-1100"
             [value]="draft().list"
             (focus)="set({ kind: 'list' })"
             (input)="set({ kind: 'list', list: $any($event.target).value })"
           />
         </fieldset>
-        <p class="dim">
-          Die Rangliste der häufigsten Ports stammt aus Nmap. Gescannt wird mit einem kurzen
-          TCP-Verbindungsversuch je Port, ohne Root-Rechte.
-        </p>
+        <p class="dim">{{ t().ports.note }}</p>
         @if (error(); as error) {
           <p class="error" role="alert">{{ error }}</p>
         }
         <div class="buttons">
           <span class="grow"></span>
-          <button type="button" class="outline" (click)="finish($event, false)">Schließen</button>
+          <button type="button" class="outline" (click)="finish($event, false)">
+            {{ t().common.close }}
+          </button>
           <button type="submit" class="primary" [disabled]="!!error() || !canScan()">
-            Scannen
+            {{ t().common.scan }}
           </button>
         </div>
       </form>
@@ -171,13 +172,14 @@ export class PortScanDialog implements AfterViewInit {
   /** The result, or `null` when cancelled. */
   readonly closed = output<PortScanResult | null>();
 
+  protected readonly t = inject(I18n).t;
   protected readonly topMax = PORT_TOP_MAX;
   private readonly change = signal<Partial<PortScanSettings>>({});
   protected readonly draft = computed<PortScanSettings>(() => ({
     ...this.initial(),
     ...this.change(),
   }));
-  protected readonly error = computed(() => portScanError(this.draft()));
+  protected readonly error = computed(() => portScanError(this.draft(), this.t()));
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
   private done = false;
 

@@ -5,7 +5,7 @@ import { App } from './app';
 import { routes } from './app.routes';
 import { BackendApi } from './core/api/backend-api';
 import { SettingsService } from './core/settings/settings.service';
-import { DEVICE_COLUMNS } from './features/lan/lan-logic';
+import { COLUMN_PROPERTIES } from './features/lan/lan-logic';
 
 describe('App', () => {
   let api: FakeBackendApi;
@@ -297,6 +297,7 @@ describe('App', () => {
       interface: 'en7',
       range: { first: '10.0.0.1', last: '10.0.0.50' },
       ports: true,
+      extraPorts: [],
       keep: false,
     });
     await vi.waitFor(() => expect(el.querySelector('app-scan-setup-dialog')).toBeNull());
@@ -395,9 +396,75 @@ describe('App', () => {
     await vi.waitFor(() => expect(api.portScans).toHaveLength(2));
   });
 
+  it('speaks the language of the system, and the one chosen in the settings', async () => {
+    api.settings = { scanOnStart: false };
+    api.info = { ...api.info, locale: 'en-US' };
+    api.state = scanState(devices);
+    await create();
+    await vi.waitFor(() =>
+      expect(el.querySelector('.statusbar')?.textContent).toContain('Devices: 3'),
+    );
+    expect(document.documentElement.lang).toBe('en');
+    expect(el.querySelector('.toolbar')?.textContent).toContain('Range');
+    expect(el.textContent).toContain('IPv4 Address');
+    await vi.waitFor(() => expect(api.languages).toEqual(['en']));
+
+    await TestBed.inject(Router).navigateByUrl('/settings');
+    // the language sits in „Appearance“; the search finds it from any section
+    const search = await vi.waitFor(() => {
+      const s = el.querySelector<HTMLInputElement>('aside .search input');
+      if (!s) throw new Error('no search');
+      return s;
+    });
+    search.value = 'langu';
+    search.dispatchEvent(new Event('input'));
+    await vi.waitFor(() =>
+      expect(el.querySelector('nav button[aria-current="true"]')?.textContent).toContain(
+        'Appearance',
+      ),
+    );
+    expect(el.querySelectorAll('.content section')).toHaveLength(1);
+    const select = await vi.waitFor(() => {
+      const s = el.querySelector<HTMLSelectElement>('#language');
+      if (!s || s.options.length < 3) throw new Error('no select');
+      return s;
+    });
+    expect(select.options[0].textContent?.trim()).toBe('As the system (English)');
+    select.value = 'de';
+    select.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(el.querySelector('h1')?.textContent).toBe('Einstellungen'));
+    expect(api.saved.at(-1)).toMatchObject({ language: 'de' });
+    await vi.waitFor(() => expect(api.languages).toEqual(['en', 'de']));
+    expect(document.documentElement.lang).toBe('de');
+  });
+
+  it('leaves out columns that are empty for every device, unless the settings say otherwise', async () => {
+    api.settings = { scanOnStart: false };
+    api.state = scanState(devices);
+    await create();
+    const header = async () => {
+      press('e', 'KeyE', { shiftKey: true });
+      await vi.waitFor(() => expect(api.savedFiles.length).toBeGreaterThan(0));
+      return api.savedFiles.pop()!.content.split('\r\n')[0];
+    };
+    await vi.waitFor(() => expect(el.querySelector('.statusbar')?.textContent).toContain('3'));
+    expect(await header()).toBe(
+      'IPv4-Adresse,MAC-Adresse,Hostname,Ping,Hersteller,DNS-Name,SMB-Name,Geändert',
+    );
+
+    // the first open port brings the column
+    api.emitLanState(
+      scanState([{ ...devices[0], openPorts: [53, 80] }, ...devices.slice(1)], { scanId: 2 }),
+    );
+    await vi.waitFor(async () => expect(await header()).toContain('TCP-Ports'));
+
+    TestBed.inject(SettingsService).update({ hideEmptyColumns: false });
+    await vi.waitFor(async () => expect(await header()).toContain('IPv6 lokal'));
+  });
+
   it('writes only the changed cells of the same devices, with the time of the change', async () => {
     // jsdom lays out no width: one column, one row
-    const hidden = DEVICE_COLUMNS.map((c) => c.property).filter((p) => p !== 'ports');
+    const hidden = COLUMN_PROPERTIES.filter((p) => p !== 'ports');
     api.settings = { scanOnStart: false, hiddenColumns: hidden };
     api.state = scanState([devices[0]]);
     await create();

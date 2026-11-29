@@ -1,3 +1,4 @@
+import { Messages } from '../../core/i18n/messages.de';
 import { toHex } from '../../core/theme/color';
 import { completeTokens, resolveColor } from '../../core/theme/theme-logic';
 import { Theme } from '../../core/theme/theme.models';
@@ -15,12 +16,26 @@ export interface PickerSection {
   readonly cards: readonly PickerCard[];
 }
 
-export const SYSTEM_CARD: PickerCard = { id: 'system', name: 'System folgen', dark: false };
+/** The name of a scheme as shown: the built-in `dark` and `light` in the language of `m`. */
+export function themeName(theme: Pick<Theme, 'id' | 'name'>, m: Messages): string {
+  if (theme.id === 'dark') return m.themes.dark;
+  if (theme.id === 'light') return m.themes.light;
+  return theme.name;
+}
+
+/** The card „System folgen“ in the language of `m`. */
+export function systemCard(m: Messages): PickerCard {
+  return { id: 'system', name: m.themes.followSystem, dark: false };
+}
 
 /** Every word of the filter occurs in the name or in „dunkel“/„dark“ resp. „hell“/„light“; case does not matter. */
 export function matchesFilter(card: PickerCard, filter: string): boolean {
   const kind =
-    card.id === 'system' ? 'system hell dunkel' : card.dark ? 'dunkel dark' : 'hell light';
+    card.id === 'system'
+      ? 'system hell dunkel light dark'
+      : card.dark
+        ? 'dunkel dark'
+        : 'hell light';
   const hay = `${card.name} ${kind}`.toLowerCase();
   return filter
     .toLowerCase()
@@ -30,13 +45,25 @@ export function matchesFilter(card: PickerCard, filter: string): boolean {
 }
 
 /** „System folgen“ first, then the dark and the light schemes, each filtered; empty sections are left out. */
-export function pickerSections(themes: readonly Theme[], filter: string): PickerSection[] {
-  const card = (t: Theme): PickerCard => ({ id: t.id, name: t.name, dark: t.dark });
+export function pickerSections(
+  themes: readonly Theme[],
+  filter: string,
+  m: Messages,
+): PickerSection[] {
+  const card = (t: Theme): PickerCard => ({ id: t.id, name: themeName(t, m), dark: t.dark });
   const keep = (cards: PickerCard[]) => cards.filter((c) => matchesFilter(c, filter));
   return [
-    { key: 'system' as const, label: 'System folgen', cards: keep([SYSTEM_CARD]) },
-    { key: 'dark' as const, label: 'Dunkel', cards: keep(themes.filter((t) => t.dark).map(card)) },
-    { key: 'light' as const, label: 'Hell', cards: keep(themes.filter((t) => !t.dark).map(card)) },
+    { key: 'system' as const, label: m.themes.followSystem, cards: keep([systemCard(m)]) },
+    {
+      key: 'dark' as const,
+      label: m.themes.dark,
+      cards: keep(themes.filter((t) => t.dark).map(card)),
+    },
+    {
+      key: 'light' as const,
+      label: m.themes.light,
+      cards: keep(themes.filter((t) => !t.dark).map(card)),
+    },
   ].filter((s) => s.cards.length > 0);
 }
 

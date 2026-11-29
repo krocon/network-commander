@@ -1,3 +1,4 @@
+import { LanguageSetting } from '../i18n/i18n-logic';
 import { LanRange } from '../models/models';
 import { DEFAULT_SELECTION, ThemeSelection, sanitizeSelection } from '../theme/theme.models';
 
@@ -11,6 +12,8 @@ export interface DeviceLabel {
 /** What the app remembers between starts. Stored as one JSON document (`settings.json`). */
 export interface Settings {
   readonly themeSelection: ThemeSelection;
+  /** `system`: the language of the operating system. */
+  readonly language: LanguageSetting;
   /** The detail panel on the right. */
   readonly detailsOpen: boolean;
   readonly detailsWidth: number;
@@ -28,8 +31,12 @@ export interface Settings {
   readonly scanMode: ScanMode;
   /** What the port scan of one device covers (dialog „Port-Scan einrichten“). */
   readonly portScan: PortScanSettings;
+  /** Ports found open by port scans: checked by every scan and every port scan from then on. */
+  readonly learnedPorts: readonly number[];
   /** Columns hidden in the device table. */
   readonly hiddenColumns: readonly string[];
+  /** Columns without a value in any row are hidden too. */
+  readonly hideEmptyColumns: boolean;
   readonly deviceLabels: Readonly<Record<string, DeviceLabel>>;
 }
 
@@ -47,6 +54,25 @@ export interface PortScanSettings {
 /** Ports in the Nmap ranking (src-tauri `TOP_TCP_PORTS`). */
 export const PORT_TOP_MAX = 4259;
 const PORT_LIST_MAX = 2000;
+
+/** Most learned ports (src-tauri `ports::MAX_EXTRA_PORTS`). */
+export const LEARNED_PORTS_MAX = 200;
+
+/** Ports 1–65535, sorted, each once, at most {@link LEARNED_PORTS_MAX}; anything else is dropped. */
+export function portList(value: unknown): number[] {
+  if (!Array.isArray(value)) return [];
+  const ports = value.filter(
+    (p): p is number => typeof p === 'number' && Number.isInteger(p) && p >= 1 && p <= 65535,
+  );
+  return [...new Set(ports)].sort((a, b) => a - b).slice(0, LEARNED_PORTS_MAX);
+}
+
+/** `known` with the ports of `found` that are new; `known` itself when nothing is new. */
+export function learnPorts(known: readonly number[], found: readonly number[]): readonly number[] {
+  const fresh = found.filter((p) => !known.includes(p));
+  if (fresh.length === 0 || known.length >= LEARNED_PORTS_MAX) return known;
+  return portList([...known, ...fresh]);
+}
 
 export const DEFAULT_PORT_SCAN: PortScanSettings = {
   kind: 'common',
@@ -75,6 +101,7 @@ const LABELS_MAX = 5000;
 
 export const DEFAULT_SETTINGS: Settings = {
   themeSelection: DEFAULT_SELECTION,
+  language: 'system',
   detailsOpen: true,
   detailsWidth: 360,
   scanOnStart: true,
@@ -84,8 +111,10 @@ export const DEFAULT_SETTINGS: Settings = {
   scanPorts: true,
   scanMode: 'once',
   portScan: DEFAULT_PORT_SCAN,
+  learnedPorts: [],
   // the role is in the details
   hiddenColumns: ['role'],
+  hideEmptyColumns: true,
   deviceLabels: {},
 };
 
@@ -159,6 +188,7 @@ export function mergeSettings(saved: unknown): Settings {
   const iface = s['scanInterface'];
   return {
     themeSelection: sanitizeSelection(s['themeSelection']),
+    language: s['language'] === 'de' || s['language'] === 'en' ? s['language'] : 'system',
     detailsOpen: bool(s['detailsOpen'], DEFAULT_SETTINGS.detailsOpen),
     detailsWidth:
       typeof width === 'number' && Number.isFinite(width)
@@ -171,9 +201,11 @@ export function mergeSettings(saved: unknown): Settings {
     scanPorts: bool(s['scanPorts'], DEFAULT_SETTINGS.scanPorts),
     scanMode: s['scanMode'] === 'live' ? 'live' : 'once',
     portScan: cleanPortScan(s['portScan']),
+    learnedPorts: portList(s['learnedPorts']),
     hiddenColumns: Array.isArray(s['hiddenColumns'])
       ? stringList(s['hiddenColumns'], 30)
       : DEFAULT_SETTINGS.hiddenColumns,
+    hideEmptyColumns: bool(s['hideEmptyColumns'], DEFAULT_SETTINGS.hideEmptyColumns),
     deviceLabels: labelMap(s['deviceLabels']),
   };
 }

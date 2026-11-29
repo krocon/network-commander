@@ -1,3 +1,5 @@
+import { de } from '../i18n/messages.de';
+import { en } from '../i18n/messages.en';
 import { describeError, toAppError } from './app-error';
 
 describe('AppError', () => {
@@ -9,19 +11,25 @@ describe('AppError', () => {
   });
 
   it('describes errors in German, with the path and the next step where there are some', () => {
-    expect(describeError({ code: 'not_found', message: 'x', path: '/tmp/a.csv' })).toBe(
+    expect(describeError({ code: 'not_found', message: 'x', path: '/tmp/a.csv' }, de)).toBe(
       'Nicht gefunden: /tmp/a.csv – Pfad prüfen, dann erneut versuchen.',
     );
-    expect(describeError({ code: 'network_error', message: 'keine Schnittstelle' })).toBe(
+    expect(describeError({ code: 'network_error', message: 'keine Schnittstelle' }, de)).toBe(
       'Netzwerk nicht nutzbar: keine Schnittstelle – Netzwerkverbindung (WLAN oder Kabel) prüfen, dann erneut scannen.',
     );
-    expect(describeError({ code: 'unsupported', message: 'nur macOS' })).toBe(
+    expect(describeError({ code: 'unsupported', message: 'nur macOS' }, de)).toBe(
       'Nicht unterstützt: nur macOS',
     );
-    expect(describeError({ code: 'unknown', message: 'plain' })).toBe('plain');
+    expect(describeError({ code: 'unknown', message: 'plain' }, de)).toBe('plain');
   });
 
-  it('has a German text for every code of the backend', () => {
+  it('describes errors in English as well', () => {
+    expect(describeError({ code: 'network_error', message: 'no interface' }, en)).toBe(
+      'Network not usable: no interface – Check the network connection (Wi-Fi or cable), then scan again.',
+    );
+  });
+
+  it('has a German and an English text for every code of the backend', () => {
     const rust = [
       'not_found',
       'permission_denied',
@@ -31,8 +39,9 @@ describe('AppError', () => {
       'network_error',
     ] as const;
     for (const code of rust) {
-      const text = describeError({ code, message: 'm' });
-      expect(text, code).not.toBe('m');
+      for (const m of [de, en]) {
+        expect(describeError({ code, message: 'm' }, m), code).not.toBe('m');
+      }
     }
   });
 });

@@ -72,7 +72,10 @@ pub fn pick_interface<'a>(
 ) -> AppResult<&'a NetInterface> {
     if let Some(name) = requested {
         return interfaces.iter().find(|i| i.name == name).ok_or_else(|| {
-            AppError::invalid(format!("Die Schnittstelle {name} hat keine IPv4-Adresse."))
+            AppError::invalid(crate::tr!(
+                "Die Schnittstelle {name} hat keine IPv4-Adresse.",
+                "The interface {name} has no IPv4 address."
+            ))
         });
     }
     default
@@ -81,7 +84,10 @@ pub fn pick_interface<'a>(
         .ok_or_else(|| {
             AppError::new(
                 ErrorCode::NetworkError,
-                "Keine Netzwerkschnittstelle mit IPv4-Adresse gefunden – ist der Rechner mit einem Netzwerk verbunden?",
+                crate::tr!(
+                    "Keine Netzwerkschnittstelle mit IPv4-Adresse gefunden – ist der Rechner mit einem Netzwerk verbunden?",
+                    "No network interface with an IPv4 address – is this computer connected to a network?"
+                ),
             )
         })
 }
@@ -121,8 +127,8 @@ struct Plan {
     last: Ipv4Addr,
     resolver: Option<IpAddr>,
     mac: Option<String>,
-    /// Check the common TCP ports of every device.
-    ports: bool,
+    /// The TCP ports to check on every device; `None`: no check.
+    ports: Option<Arc<[u16]>>,
 }
 
 /// The state of the current scan, and what is not shown of it.
@@ -314,12 +320,16 @@ impl LanService {
             interface,
             range,
             ports,
+            extra_ports,
             keep,
         } = options;
         if !Self::supported() {
             return Err(AppError::new(
                 ErrorCode::Unsupported,
-                "der LAN-Scan läuft vorerst nur unter macOS",
+                crate::tr!(
+                    "der LAN-Scan läuft vorerst nur unter macOS",
+                    "the LAN scan works only on macOS for now"
+                ),
             ));
         }
         let interfaces = network::interfaces();
@@ -328,9 +338,12 @@ impl LanService {
         let (first, last) = match range {
             Some(range) => {
                 let parse = |v: &str| {
-                    v.trim()
-                        .parse::<Ipv4Addr>()
-                        .map_err(|_| AppError::invalid(format!("„{v}“ ist keine IPv4-Adresse")))
+                    v.trim().parse::<Ipv4Addr>().map_err(|_| {
+                        AppError::invalid(crate::tr!(
+                            "„{v}“ ist keine IPv4-Adresse",
+                            "“{v}” is no IPv4 address"
+                        ))
+                    })
                 };
                 network::check_range(
                     parse(&range.first)?,
@@ -356,7 +369,7 @@ impl LanService {
             last,
             resolver,
             mac: mac.clone(),
-            ports,
+            ports: ports.then(|| ports::check_list(&extra_ports).into()),
         };
         {
             let mut scan = self.inner.lock();
@@ -456,13 +469,16 @@ impl LanService {
     /// Scans the ports of `spec` on a device of the list (no other address: the port scan is for
     /// the devices of the own network). The open ports found go into the device as well.
     pub async fn port_scan_start(&self, ip: &str, spec: &PortScanSpec) -> AppResult<PortScanState> {
-        let ip: Ipv4Addr = ip
-            .trim()
-            .parse()
-            .map_err(|_| AppError::invalid(format!("„{ip}“ ist keine IPv4-Adresse")))?;
+        let ip: Ipv4Addr = ip.trim().parse().map_err(|_| {
+            AppError::invalid(crate::tr!(
+                "„{ip}“ ist keine IPv4-Adresse",
+                "“{ip}” is no IPv4 address"
+            ))
+        })?;
         if !self.inner.lock().v4.contains_key(&ip) {
-            return Err(AppError::invalid(format!(
-                "{ip} ist kein Gerät der Liste – erst das Netz scannen"
+            return Err(AppError::invalid(crate::tr!(
+                "{ip} ist kein Gerät der Liste – erst das Netz scannen",
+                "{ip} is no device of the list – scan the network first"
             )));
         }
         let (ports, label) = portscan::ports_of(spec)?;
@@ -513,7 +529,8 @@ async fn run(inner: Arc<Inner>, plan: Plan) {
     let semaphore = Arc::new(Semaphore::new(LOOKUP_CONCURRENCY));
     let connects = plan
         .ports
-        .then(|| Arc::new(Semaphore::new(ports::CONCURRENCY)));
+        .clone()
+        .map(|list| (Arc::new(Semaphore::new(ports::CONCURRENCY)), list));
     let mut lookups: JoinSet<()> = JoinSet::new();
     let mut asked: HashSet<Ipv4Addr> = HashSet::new();
     let mut ask = |ip: Ipv4Addr, lookups: &mut JoinSet<()>| {
@@ -566,8 +583,9 @@ async fn discover(inner: &Arc<Inner>, plan: &Plan, mut found: impl FnMut(Ipv4Add
         Ok(socket) => Some(Arc::new(socket)),
         Err(e) => {
             log::warn!("no ICMP socket: {e}");
-            hints.push(format!(
-                "Ping ist nicht möglich ({e}); Geräte werden nur über die ARP-Tabelle gefunden."
+            hints.push(crate::tr!(
+                "Ping ist nicht möglich ({e}); Geräte werden nur über die ARP-Tabelle gefunden.",
+                "Ping is not possible ({e}); devices are found through the ARP table only."
             ));
             None
         }
@@ -654,12 +672,14 @@ async fn discover(inner: &Arc<Inner>, plan: &Plan, mut found: impl FnMut(Ipv4Add
         add(n.ip, Some(&n.mac), None);
     }
     if hidden && cfg!(target_os = "macos") {
-        hints.push(
+        hints.push(crate::tr!(
             "macOS gibt die ARP-Tabelle nicht frei: MAC-Adressen und Hersteller fehlen, Geräte ohne \
              Ping-Antwort werden nicht gefunden. Abhilfe: Systemeinstellungen → Datenschutz & \
-             Sicherheit → Lokales Netzwerk → Network Commander erlauben."
-                .to_owned(),
-        );
+             Sicherheit → Lokales Netzwerk → Network Commander erlauben.",
+            "macOS does not hand out the ARP table: MAC addresses and vendors are missing, devices \
+             that do not answer ping are not found. Fix: System Settings → Privacy & Security → \
+             Local Network → allow Network Commander."
+        ));
     }
     log::info!("LAN scan {id}: {answered} ping answers");
     hints
@@ -718,7 +738,7 @@ async fn lookup(
     ip: Ipv4Addr,
     resolver: Option<IpAddr>,
     semaphore: Arc<Semaphore>,
-    connects: Option<Arc<Semaphore>>,
+    connects: Option<(Arc<Semaphore>, Arc<[u16]>)>,
 ) {
     let Ok(_permit) = semaphore.acquire_owned().await else {
         return;
@@ -751,7 +771,9 @@ async fn lookup(
         }
     };
     let open = async {
-        let Some(connects) = connects else { return };
+        let Some((connects, list)) = connects else {
+            return;
+        };
         // a live scan checks the ports of a device once
         let known = inner
             .with(id, |scan| {
@@ -761,7 +783,7 @@ async fn lookup(
         if known {
             return;
         }
-        let found = ports::open_ports(ip, connects).await;
+        let found = ports::open_ports(ip, connects, &list).await;
         set(&|d| d.open_ports = Some(found.clone()));
     };
     tokio::join!(dns, mdns, netbios, open);

@@ -38,13 +38,15 @@ src/
   app/core/api/backend-api.ts  BackendApi (Commands, Event lan://state); Tests: src/testing/fake-backend-api.ts
   app/core/models/models.ts    DTOs (= Rust models.rs)
   app/core/settings/           SettingsService (settings.json über Rust), mergeSettings
+  app/core/i18n/               I18n (Sprache: Einstellung oder System), messages.de.ts / messages.en.ts
   app/core/actions/            action-catalog, keymap, shortcut-logic, ActionService (der eine keydown-Listener)
   app/core/theme/              ThemeService, Token-Katalog, 17 Schemata (themes/*.json, Lazy-Chunk)
   app/features/lan/            lan.page (Werkzeugleiste, Liste, Details, Statuszeile), lan.store (Zustand,
                                Optionen, Live-Schleife), device-table (GuiExpert, Live-Zellen), device-detail,
                                label-dialog (Name/Kommentar), scan-setup-dialog, port-scan-dialog;
                                *-logic: lan, scan-setup, port-scan
-  app/features/settings/       Scan (Autostart, Ports), Spalten, Darstellung, Tastenkürzel, Installation
+  app/features/settings/       Bereiche links (Scan, Spalten, Darstellung, Tastenkürzel, Installation), Suche
+                               über alle Einträge (settings-logic: Wortanfang, ohne Akzente)
   app/features/themes/         Picker mit Vorschaubildern
   app/shared/                  icon (Lucide), splitter, export (Speichern/Download), data-table-logic (CSV)
 src-tauri/src/                 nur lib.rs und commands/ kennen Tauri
@@ -86,10 +88,20 @@ docs/                          architecture.md, roadmap.md, themes.md, best-prac
   die N häufigsten Ports (Rangliste aus Nmap, 4259 Ports), alle 65535 (gemessen ~3,5 min) oder eine Liste
   `80, 443, 1000-1100` (≤ 200 Einträge, gleiche Regeln in `parsePortList`). 128 Connects gleichzeitig, 700 ms je
   Port, Fortschritt alle 150 ms. Einer zur Zeit; gefundene Ports kommen in `openPorts` des Geräts.
+- **Gelernte Ports** (`learnedPorts`, ≤ 200): was ein Port-Scan offen findet, merkt sich das Frontend; jeder Scan
+  prüft sie mit den 22 gängigen (`extraPorts`, `ports::check_list`), „die N häufigsten“ nimmt sie dazu (`extra`).
+- **Leere Spalten** (`hideEmptyColumns`, Standard an): Spalten ohne Wert bei allen Geräten fallen weg
+  (`emptyColumns`); die Tabelle schreibt Zellen nur, wenn ihr Modell zur Spaltenmenge passt (`modelFits`).
+- **Sprache** Deutsch/Englisch: Einstellung `language` (`system`/`de`/`en`), System über `sys-locale`
+  (`system_info.locale`). Alle Texte in `core/i18n/messages.*.ts` (gleiche Form, Typ `Messages`); Logik bekommt
+  `m: Messages`. Rust-Meldungen mit `tr!(de, en)`, die Sprache setzt `set_language` (vor jedem Scan).
 - **Schlüssel eines Geräts**: MAC > IPv4 > IPv6. Eigene Namen und Kommentare liegen unter diesem Schlüssel in den
   Einstellungen (`deviceLabels`) und überleben DHCP-Wechsel.
 - **macOS „Lokales Netzwerk“**: ohne Freigabe ist die ARP-Tabelle leer und die eigene MAC `02:00:00:00:00:00`
-  (wird verworfen); der Scan meldet das als Hinweis. `src-tauri/Info.plist` setzt `NSLocalNetworkUsageDescription`.
+  (wird verworfen), Pings erreichen nur Router und eigenen Mac; der Scan meldet das als Hinweis.
+  `src-tauri/Info.plist` setzt `NSLocalNetworkUsageDescription`. Das Bundle wird ad hoc signiert
+  (`bundle.macOS.signingIdentity: "-"`), sonst ist nur die Binärdatei signiert, Info.plist nicht gebunden, und
+  macOS fragt nicht nach der Freigabe. Ad hoc heißt: jeder neue Build ist für macOS eine neue App und fragt neu.
 - **Einstellungen** sind ein JSON-Dokument in `<app-data>/settings.json`; `mergeSettings` repariert alles, alte
   Schlüssel der Suite fallen weg. Scan-Ergebnisse werden nicht gespeichert.
 - **Keine Abfrage ins Internet** (keine öffentliche IP, kein Provider).
@@ -104,7 +116,7 @@ docs/                          architecture.md, roadmap.md, themes.md, best-prac
 
 ## Arbeitsweise
 
-- UI-Texte Deutsch, Code und Kommentare Englisch.
+- UI-Texte Deutsch und Englisch (beide Dateien in `core/i18n/`, Rust mit `tr!`), Code und Kommentare Englisch.
 - Reine Logik in eigene Dateien mit Spec (`*-logic.ts`), Komponenten zeichnen nur. Backend nur über `BackendApi`.
 - Rust: Logik ohne Tauri, Commands dünn, Parser rein und gegen kaputte Eingaben getestet. Tests warten auf den
   Zustand, nie eine feste Pause.
@@ -113,4 +125,4 @@ docs/                          architecture.md, roadmap.md, themes.md, best-prac
 - Kein Commit, kein Push ohne Rückfrage. Vor Abschluss `pnpm check`.
 - Nur von Hand prüfbar: echter Scan in der App (Freigabe „Lokales Netzwerk“), nativer Speichern-Dialog,
   Fensterrahmen-Farbe.
-- Fehlertexte: jeder `ErrorCode` braucht Text (und wo sinnvoll nächsten Schritt) in `core/errors/app-error.ts`.
+- Fehlertexte: jeder `ErrorCode` braucht Text (und wo sinnvoll nächsten Schritt) in `messages.*.ts` (`errors`).

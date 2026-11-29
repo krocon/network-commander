@@ -17,7 +17,8 @@ Tauri 2 + Angular 22 + Rust, ohne Root-Rechte, ohne externe Werkzeuge, ohne Clou
 - **Offene TCP-Ports** (22 gängige: SSH, HTTP(S), SMB, Drucker, AirPlay, Proxmox …), abschaltbar.
 - **Port-Scan eines Geräts** im Detailbereich (⌘T, einrichten mit ⌘G): die N häufigsten TCP-Ports (Rangliste aus
   Nmap), alle 65535 Ports (etwa 3,5 Minuten) oder eine eigene Liste wie `80, 443, 1000-1100`; mit Fortschritt und
-  Anhalten.
+  Anhalten. Gefundene Ports merkt sich die App („gelernte Ports“): Jeder Scan prüft sie mit, „die N häufigsten“
+  nimmt sie dazu; in den Einstellungen lassen sie sich vergessen.
 - **Einmaliger Scan oder Live-Scan** (Menü am Start-Knopf): der Live-Scan wiederholt sich, die Liste bleibt, nur
   geänderte Zellen werden neu geschrieben und blitzen kurz auf; die Spalte „Geändert“ zeigt, wann.
 - **Scan-Dialog** („Bereich“): Schnittstelle mit Name, MAC, IP/Maske und Gateway; Teilbereich Von/Bis, Bereiche
@@ -26,6 +27,8 @@ Tauri 2 + Angular 22 + Rust, ohne Root-Rechte, ohne externe Werkzeuge, ohne Clou
   SMB-Domäne, TCP-Ports, Kommentar.
 - **Details** rechts: alle Adressen und Namen des gewählten Geräts, Rolle (Router, dieser Rechner), das gescannte Netz.
 - **Eigene Namen und Kommentare** je Gerät (gespeichert nach MAC-Adresse, überleben DHCP-Wechsel).
+- Spalten, die bei allen Geräten leer sind, werden ausgeblendet (abschaltbar).
+- **Deutsch und Englisch**: die Sprache des Systems oder fest gewählt in den Einstellungen.
 - Suche über alle Namen und Adressen, CSV-Export, Spaltenwahl, 17 Farbschemata, Tastenkürzel.
 - Automatischer Scan beim Start (abschaltbar).
 
@@ -37,7 +40,9 @@ Alle Abfragen bleiben im lokalen Netz.
 
 Der Scan läuft vorerst unter **macOS**. Beim ersten Scan fragt macOS nach der Freigabe „Lokales Netzwerk“; ohne sie
 gibt das System die ARP-Tabelle nicht heraus (dann fehlen MAC-Adressen und Hersteller – die App sagt das). Die
-Freigabe lässt sich unter Systemeinstellungen → Datenschutz & Sicherheit → Lokales Netzwerk nachholen.
+Freigabe lässt sich unter Systemeinstellungen → Datenschutz & Sicherheit → Lokales Netzwerk nachholen. Ohne sie
+antworten nur der Router und der eigene Mac. Selbst gebaute Bundles sind ad hoc signiert: Nach jedem neuen Build
+fragt macOS erneut.
 
 ## Entwicklung
 

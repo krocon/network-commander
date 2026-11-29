@@ -35,16 +35,35 @@ pub const COMMON_PORTS: [u16; 22] = [
     62078, // iPhone sync
 ];
 
+/// Most ports found before that a scan checks in addition (each device).
+pub const MAX_EXTRA_PORTS: usize = 200;
+
+/// [`COMMON_PORTS`] and the `extra` ports (at most [`MAX_EXTRA_PORTS`], no 0), sorted, each once.
+pub fn check_list(extra: &[u16]) -> Vec<u16> {
+    let mut list: Vec<u16> = COMMON_PORTS
+        .into_iter()
+        .chain(
+            extra
+                .iter()
+                .copied()
+                .filter(|p| *p > 0)
+                .take(MAX_EXTRA_PORTS),
+        )
+        .collect();
+    list.sort_unstable();
+    list.dedup();
+    list
+}
+
 /// Connects open at the same time over all devices (macOS allows an app 256 files by default).
 pub const CONCURRENCY: usize = 96;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_millis(800);
 
-/// The ports of [`COMMON_PORTS`] that accept a connection, sorted. Dropping the future drops
-/// every connect.
-pub async fn open_ports(ip: Ipv4Addr, connects: Arc<Semaphore>) -> Vec<u16> {
+/// The ports of `list` that accept a connection, sorted. Dropping the future drops every connect.
+pub async fn open_ports(ip: Ipv4Addr, connects: Arc<Semaphore>, list: &[u16]) -> Vec<u16> {
     let mut probes = JoinSet::new();
-    for port in COMMON_PORTS {
+    for &port in list {
         let connects = connects.clone();
         probes.spawn(async move {
             let _permit = connects.acquire_owned().await.ok()?;
@@ -70,13 +89,31 @@ mod tests {
     use super::*;
     use tokio::net::TcpListener;
 
+    #[test]
+    fn adds_extra_ports_to_the_common_ones() {
+        let list = check_list(&[3128, 22, 0, 111]);
+        assert!(list.contains(&3128) && list.contains(&111) && !list.contains(&0));
+        assert_eq!(list.len(), COMMON_PORTS.len() + 2);
+        assert!(list.windows(2).all(|w| w[0] < w[1]));
+        let many: Vec<u16> = (10_000..20_000).collect();
+        assert_eq!(
+            check_list(&many).len(),
+            COMMON_PORTS.len() + MAX_EXTRA_PORTS
+        );
+    }
+
     #[tokio::test]
     async fn finds_an_open_port_and_no_closed_one() {
         // only ports of the list count: listen on one of them on loopback if it is free
         let Some((listener, port)) = futures_first_free().await else {
             return;
         };
-        let open = open_ports(Ipv4Addr::LOCALHOST, Arc::new(Semaphore::new(4))).await;
+        let open = open_ports(
+            Ipv4Addr::LOCALHOST,
+            Arc::new(Semaphore::new(4)),
+            &COMMON_PORTS,
+        )
+        .await;
         assert!(open.contains(&port), "{open:?}");
         drop(listener);
     }

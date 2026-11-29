@@ -22,14 +22,15 @@ Angular (src/app)                      Rust (src-tauri/src)
 
 | Command | Zweck |
 |---|---|
-| `system_info` | Version, System, Pfad der Einstellungen, `scanSupported` |
+| `system_info` | Version, System, Pfad der Einstellungen, `scanSupported`, `locale` (Sprache des Systems) |
+| `set_language` | Sprache der Meldungen des Backends (Fehler, Hinweise, Beschriftungen): `de`/`en` |
 | `set_window_chrome` | Fensterrahmen in den Farben des Schemas, zeigt das Fenster |
 | `settings_load`, `settings_save` | Einstellungen als ein JSON-Objekt (`<app-data>/settings.json`, ≤ 1 MiB, atomar) |
 | `file_save_text` | CSV-Export: nativer Speichern-Dialog, der Pfad kommt nie aus dem Frontend |
 | `lan_interfaces` | Schnittstellen mit IPv4: Name des Systems (`networksetup`), MAC, Maske, Gateway, Standardbereich |
-| `lan_scan_start` | `LanScanOptions`: Schnittstelle, Teilbereich (geprüft), TCP-Ports, `keep` (Live-Runde) |
+| `lan_scan_start` | `LanScanOptions`: Schnittstelle, Teilbereich (geprüft), TCP-Ports, `extraPorts` (gelernte), `keep` (Live-Runde) |
 | `lan_scan_stop`, `lan_scan_clear`, `lan_scan_state` | Scan anhalten, leeren, Zustand lesen |
-| `lan_port_scan_start` | Port-Scan eines Geräts der Liste: `PortScanSpec` (`common` mit `top`, `all`, `list`) |
+| `lan_port_scan_start` | Port-Scan eines Geräts der Liste: `PortScanSpec` (`common` mit `top` und `extra`, `all`, `list`) |
 | `lan_port_scan_stop`, `lan_port_scan_state` | Port-Scan anhalten, Zustand lesen |
 
 Event: `lan://state` – der ganze `LanScanState`, höchstens alle 120 ms (während der Suche immer, wegen des
@@ -82,6 +83,8 @@ mit IP-Kopf, Linux ohne; `icmp::parse_echo_reply` liest beides und erkennt eigen
   Geräte, schreibt `TableApi.updateCells` nur die geänderten Zellen (Klasse `cell-updated`, blitzt einmal) und die
   Zeitstempel-Zelle „Geändert“; kommen oder gehen Geräte, `setRows` + `reSort` + Auswahl und Fokus nach Schlüssel,
   bei anderer Zeilenzahl `repaintHard`.
+- `core/i18n`: `I18n.t()` hält alle Texte (`messages.de.ts`, `messages.en.ts`), die Sprache kommt aus der
+  Einstellung oder vom System; `<html lang>` und das Backend (`set_language`) folgen ihr.
 - `features/lan/lan.store.ts`: Zustand, Schnittstellen, Optionen aus den Einstellungen, Start/Stopp/Leeren,
   Live-Schleife (nächste Runde 5 s nach dem Ende der letzten), Fehlertexte.
 - `features/lan/port-scan-dialog.ts` + `port-scan-logic.ts`: die N häufigsten Ports, alle Ports oder eine Liste
@@ -89,4 +92,5 @@ mit IP-Kopf, Linux ohne; `icmp::parse_echo_reply` liest beides und erkennt eigen
 - `features/lan/scan-setup-dialog.ts` + `scan-setup-logic.ts`: Schnittstelle mit Name, MAC, IP/Maske, Gateway;
   Teilbereich Von/Bis mit denselben Regeln wie Rust, gespeicherte Bereiche (Speichern, Löschen, Zurücksetzen).
 - Einstellungen (`core/settings`): Schema, Details (offen, Breite), Autostart, Schnittstelle, Teilbereich,
-  gespeicherte Bereiche, Ports prüfen, Scan-Art (einmalig/live), Port-Scan (Art, Anzahl, Liste), ausgeblendete Spalten, eigene Namen/Kommentare. `mergeSettings` repariert alles Unbekannte.
+  gespeicherte Bereiche, Ports prüfen, Scan-Art (einmalig/live), Port-Scan (Art, Anzahl, Liste), gelernte Ports,
+  Sprache, ausgeblendete und leere Spalten, eigene Namen/Kommentare. `mergeSettings` repariert alles Unbekannte.

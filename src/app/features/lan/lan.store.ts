@@ -1,6 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { BackendApi } from '../../core/api/backend-api';
 import { describeError, toAppError } from '../../core/errors/app-error';
+import { I18n } from '../../core/i18n/i18n.service';
 import {
   IDLE_PORT_SCAN,
   IDLE_STATE,
@@ -9,6 +10,7 @@ import {
   LanScanState,
   PortScanState,
 } from '../../core/models/models';
+import { learnPorts } from '../../core/settings/settings.models';
 import { SettingsService } from '../../core/settings/settings.service';
 import { isRunning } from './lan-logic';
 import { portScanSpec } from './port-scan-logic';
@@ -25,6 +27,7 @@ export const LIVE_PAUSE_MS = 5000;
 export class LanStore {
   private readonly api = inject(BackendApi);
   private readonly settings = inject(SettingsService);
+  private readonly i18n = inject(I18n);
 
   readonly state = signal<LanScanState>(IDLE_STATE);
   readonly interfaces = signal<LanInterface[]>([]);
@@ -84,17 +87,25 @@ export class LanStore {
   private acceptPorts(state: PortScanState): void {
     if (state.scanId < this.portScan().scanId) return;
     this.portScan.set(state);
+    // open ports are remembered: later scans and port scans check them too
+    const known = this.settings.settings().learnedPorts;
+    const learned = learnPorts(known, state.open);
+    if (learned !== known) this.settings.update({ learnedPorts: learned });
   }
 
   /** Port scan of the device `ip` with what the settings say (dialog „Port-Scan einrichten“). */
   async startPortScan(ip: string): Promise<void> {
     this.portScanError.set(null);
     try {
+      await this.i18n.synced();
       this.acceptPorts(
-        await this.api.portScanStart(ip, portScanSpec(this.settings.settings().portScan)),
+        await this.api.portScanStart(
+          ip,
+          portScanSpec(this.settings.settings().portScan, this.settings.settings().learnedPorts),
+        ),
       );
     } catch (e) {
-      this.portScanError.set(describeError(toAppError(e)));
+      this.portScanError.set(this.describe(e));
     }
   }
 
@@ -102,7 +113,7 @@ export class LanStore {
     try {
       this.acceptPorts(await this.api.portScanStop());
     } catch (e) {
-      this.portScanError.set(describeError(toAppError(e)));
+      this.portScanError.set(this.describe(e));
     }
   }
 
@@ -114,6 +125,7 @@ export class LanStore {
       interface: known ? s.scanInterface : null,
       range: s.scanRange,
       ports: s.scanPorts,
+      extraPorts: [...s.learnedPorts],
       keep,
     };
   }
@@ -128,10 +140,12 @@ export class LanStore {
   private async scan(keep: boolean): Promise<void> {
     this.error.set(null);
     try {
+      // the backend writes its hints in the language of the UI
+      await this.i18n.synced();
       this.accept(await this.api.lanScanStart(this.options(keep)));
     } catch (e) {
       this.endLive();
-      this.error.set(describeError(toAppError(e)));
+      this.error.set(this.describe(e));
     }
   }
 
@@ -140,7 +154,7 @@ export class LanStore {
     try {
       this.accept(await this.api.lanScanStop());
     } catch (e) {
-      this.error.set(describeError(toAppError(e)));
+      this.error.set(this.describe(e));
     }
   }
 
@@ -150,8 +164,12 @@ export class LanStore {
     try {
       this.accept(await this.api.lanScanClear());
     } catch (e) {
-      this.error.set(describeError(toAppError(e)));
+      this.error.set(this.describe(e));
     }
+  }
+
+  private describe(e: unknown): string {
+    return describeError(toAppError(e), this.i18n.t());
   }
 
   private endLive(): void {

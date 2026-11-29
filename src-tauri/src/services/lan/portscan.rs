@@ -13,6 +13,7 @@ use tokio::task::{JoinHandle, JoinSet};
 use crate::error::{AppError, AppResult};
 use crate::models::{now_ms, PortScanSpec, PortScanState};
 use crate::services::lan::nmap_ports::TOP_TCP_PORTS;
+use crate::services::lan::ports::MAX_EXTRA_PORTS;
 use crate::services::Notifier;
 
 pub const EVENT_PORTS: &str = "lan://ports";
@@ -32,11 +33,15 @@ pub fn parse_list(text: &str) -> AppResult<Vec<u16>> {
         .filter(|e| !e.is_empty())
         .collect();
     if entries.is_empty() {
-        return Err(AppError::invalid("keine Ports angegeben"));
+        return Err(AppError::invalid(crate::tr!(
+            "keine Ports angegeben",
+            "no ports given"
+        )));
     }
     if entries.len() > MAX_LIST_ENTRIES {
-        return Err(AppError::invalid(format!(
-            "höchstens {MAX_LIST_ENTRIES} Einträge"
+        return Err(AppError::invalid(crate::tr!(
+            "höchstens {MAX_LIST_ENTRIES} Einträge",
+            "at most {MAX_LIST_ENTRIES} entries"
         )));
     }
     let port = |v: &str| -> AppResult<u16> {
@@ -44,7 +49,12 @@ pub fn parse_list(text: &str) -> AppResult<Vec<u16>> {
             .parse::<u16>()
             .ok()
             .filter(|p| *p > 0)
-            .ok_or_else(|| AppError::invalid(format!("„{v}“ ist kein Port (1–65535)")))
+            .ok_or_else(|| {
+                AppError::invalid(crate::tr!(
+                    "„{v}“ ist kein Port (1–65535)",
+                    "“{v}” is no port (1–65535)"
+                ))
+            })
     };
     let mut out = Vec::new();
     for entry in entries {
@@ -52,7 +62,10 @@ pub fn parse_list(text: &str) -> AppResult<Vec<u16>> {
             Some((a, b)) => {
                 let (a, b) = (port(a)?, port(b)?);
                 if a > b {
-                    return Err(AppError::invalid(format!("„{entry}“: Anfang nach Ende")));
+                    return Err(AppError::invalid(crate::tr!(
+                        "„{entry}“: Anfang nach Ende",
+                        "“{entry}”: start after end"
+                    )));
                 }
                 out.extend(a..=b);
             }
@@ -67,18 +80,34 @@ pub fn parse_list(text: &str) -> AppResult<Vec<u16>> {
 /// The ports of a spec and how it reads.
 pub fn ports_of(spec: &PortScanSpec) -> AppResult<(Vec<u16>, String)> {
     match spec {
-        PortScanSpec::Common { top } => {
+        PortScanSpec::Common { top, extra } => {
             let top = usize::from(*top).clamp(1, TOP_TCP_PORTS.len());
             let mut ports = TOP_TCP_PORTS[..top].to_vec();
+            let before = ports.len();
+            ports.extend(
+                extra
+                    .iter()
+                    .copied()
+                    .filter(|p| *p > 0)
+                    .take(MAX_EXTRA_PORTS),
+            );
             ports.sort_unstable();
-            let label = if top == 1 {
-                "der häufigste Port".to_owned()
+            ports.dedup();
+            let learned = ports.len() - before;
+            let mut label = if top == 1 {
+                crate::tr!("der häufigste Port", "the most common port")
             } else {
-                format!("die {top} häufigsten Ports")
+                crate::tr!("die {top} häufigsten Ports", "the {top} most common ports")
             };
+            if learned > 0 {
+                label += &crate::tr!(" und {learned} gelernte", " and {learned} learned");
+            }
             Ok((ports, label))
         }
-        PortScanSpec::All => Ok(((1..=u16::MAX).collect(), "alle Ports".to_owned())),
+        PortScanSpec::All => Ok((
+            (1..=u16::MAX).collect(),
+            crate::tr!("alle Ports", "all ports"),
+        )),
         PortScanSpec::List { list } => {
             let ports = parse_list(list)?;
             Ok((ports, list.trim().to_owned()))
@@ -271,15 +300,35 @@ mod tests {
 
     #[test]
     fn specs_give_ports_and_a_label() {
-        let (ports, label) = ports_of(&PortScanSpec::Common { top: 1000 }).unwrap();
+        let (ports, label) = ports_of(&PortScanSpec::Common {
+            top: 1000,
+            extra: vec![],
+        })
+        .unwrap();
         assert_eq!(label, "die 1000 häufigsten Ports");
         assert_eq!(ports.len(), 1000);
         assert!(ports.contains(&80) && ports.contains(&22) && ports.contains(&3389));
         assert!(ports.windows(2).all(|w| w[0] < w[1]));
-        let (ports, label) = ports_of(&PortScanSpec::Common { top: 0 }).unwrap();
+        let (ports, label) = ports_of(&PortScanSpec::Common {
+            top: 0,
+            extra: vec![],
+        })
+        .unwrap();
         assert_eq!((ports, label.as_str()), (vec![80], "der häufigste Port"));
-        let (ports, _) = ports_of(&PortScanSpec::Common { top: u16::MAX }).unwrap();
+        let (ports, _) = ports_of(&PortScanSpec::Common {
+            top: u16::MAX,
+            extra: vec![],
+        })
+        .unwrap();
         assert_eq!(ports.len(), TOP_TCP_PORTS.len());
+        // learned ports come on top; those already in the list count once
+        let (ports, label) = ports_of(&PortScanSpec::Common {
+            top: 3,
+            extra: vec![80, 0, 3128, 111],
+        })
+        .unwrap();
+        assert_eq!(ports, vec![23, 80, 111, 443, 3128]);
+        assert_eq!(label, "die 3 häufigsten Ports und 2 gelernte");
         assert_eq!(ports_of(&PortScanSpec::All).unwrap().0.len(), 65535);
         let (ports, label) = ports_of(&PortScanSpec::List {
             list: " 22, 80 ".into(),

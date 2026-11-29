@@ -3,6 +3,7 @@ import {
   Component,
   computed,
   effect,
+  inject,
   input,
   model,
   output,
@@ -29,8 +30,10 @@ import {
   TableOptionsIf,
   TrueFn,
 } from '@guiexpert/table';
+import { I18n } from '../../core/i18n/i18n.service';
+import { Messages } from '../../core/i18n/messages.de';
 import {
-  DEVICE_COLUMNS as ALL_COLUMNS,
+  COLUMN_PROPERTIES,
   DeviceColumn,
   DeviceRow,
   compareIp,
@@ -46,6 +49,8 @@ const ROW_HEIGHT = 28;
 
 /** The ping cell: a dot (green: answered, red: silent) and the round trip. Text only, no HTML. */
 class PingRenderer implements CellRendererIf {
+  constructor(private readonly m: Messages) {}
+
   render(
     cellDiv: HTMLDivElement,
     _rowIndex: number,
@@ -61,7 +66,7 @@ class PingRenderer implements CellRendererIf {
     text.className = 'ping-ms';
     text.textContent = pingText(ms);
     cellDiv.replaceChildren(dot, text);
-    cellDiv.title = ms === null ? 'Keine Antwort auf Ping' : `Antwort in ${pingText(ms)}`;
+    cellDiv.title = ms === null ? this.m.lan.noPing : this.m.lan.pingIn(pingText(ms));
     return undefined;
   }
 }
@@ -105,6 +110,7 @@ export class DeviceTable {
   /** Double click or Enter on a row. */
   readonly activated = output<DeviceRow>();
 
+  private readonly i18n = inject(I18n);
   protected readonly api = signal<TableApi | undefined>(undefined);
   /** When each device (by key) appeared or changed last, as shown in the column `changed`. */
   private readonly changedAt = new Map<string, string>();
@@ -136,7 +142,7 @@ export class DeviceTable {
               : column.property === 'ping'
                 ? (a: number | null, b: number | null) => comparePing(a, b)
                 : undefined,
-          bodyRenderer: column.property === 'ping' ? new PingRenderer() : undefined,
+          bodyRenderer: column.property === 'ping' ? new PingRenderer(this.i18n.t()) : undefined,
         }),
       ),
     }),
@@ -149,6 +155,9 @@ export class DeviceTable {
       const api = this.api();
       untracked(() => {
         if (!api) return;
+        // the column set changed in the same tick: the new model (built from these rows) is
+        // on its way, the one in the table has other columns
+        if (!this.modelFits(api)) return;
         if (this.updateInPlace(api, rows)) return;
         const body = api.getBodyModel() as AreaModelObjectArray<DeviceRow>;
         const resized = body.getRowCount() !== rows.length;
@@ -173,6 +182,15 @@ export class DeviceTable {
     });
   }
 
+  /** The model in the table has the columns of `columns()`, in that order. */
+  private modelFits(api: TableApi): boolean {
+    const defs = api.getTableModel().getColumnDefs() ?? [];
+    const columns = this.columns();
+    return (
+      defs.length === columns.length && defs.every((d, i) => d.property === columns[i].property)
+    );
+  }
+
   /**
    * The same devices as shown (a live scan, names arriving): only the cells that changed are
    * written (`updateCells`) and flash once; rows, order, scroll position and selection stay.
@@ -194,7 +212,7 @@ export class DeviceTable {
     const events: TableCellUpdateEvent[] = [];
     let repaint = false;
     const changedColumn = columns.findIndex((c) => c.property === 'changed');
-    const now = timeText(Date.now());
+    const now = timeText(Date.now(), this.i18n.t().locale);
     shown.forEach((row, index) => {
       const next = byKey.get(row.key) as DeviceRow;
       let changed = false;
@@ -230,7 +248,7 @@ export class DeviceTable {
       this.changedAt.clear();
       this.previous.clear();
     }
-    const now = timeText(Date.now());
+    const now = timeText(Date.now(), this.i18n.t().locale);
     return rows.map((row) => {
       const before = this.previous.get(row.key);
       if (!before || this.differs(before, row)) this.changedAt.set(row.key, now);
@@ -241,7 +259,7 @@ export class DeviceTable {
 
   /** A shown value of the device is another one (all columns, also hidden ones). */
   private differs(a: DeviceRow, b: DeviceRow): boolean {
-    return ALL_COLUMNS.some((c) => c.property !== 'changed' && a[c.property] !== b[c.property]);
+    return COLUMN_PROPERTIES.some((p) => p !== 'changed' && a[p] !== b[p]);
   }
 
   private restoreSelection(api: TableApi): void {

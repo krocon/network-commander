@@ -112,16 +112,21 @@ pub fn check_range(
         )
     };
     if !in_range(first, low, high) || !in_range(last, low, high) {
-        return Err(AppError::invalid(format!(
-            "der Bereich muss im Netz der Schnittstelle liegen ({low} – {high})"
+        return Err(AppError::invalid(crate::tr!(
+            "der Bereich muss im Netz der Schnittstelle liegen ({low} – {high})",
+            "the range must be in the network of the interface ({low} – {high})"
         )));
     }
     if u32::from(first) > u32::from(last) {
-        return Err(AppError::invalid("„Von“ muss vor „Bis“ liegen"));
+        return Err(AppError::invalid(crate::tr!(
+            "„Von“ muss vor „Bis“ liegen",
+            "“From” must come before “To”"
+        )));
     }
     if u32::from(last) - u32::from(first) + 1 > MAX_ADDRESSES {
-        return Err(AppError::invalid(format!(
-            "höchstens {MAX_ADDRESSES} Adressen auf einmal"
+        return Err(AppError::invalid(crate::tr!(
+            "höchstens {MAX_ADDRESSES} Adressen auf einmal",
+            "at most {MAX_ADDRESSES} addresses at a time"
         )));
     }
     Ok((first, last))

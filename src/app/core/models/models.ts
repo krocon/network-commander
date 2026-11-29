@@ -8,6 +8,8 @@ export interface SystemInfo {
   settingsPath: string;
   /** The LAN scan works on this system (macOS for now). */
   scanSupported: boolean;
+  /** The language of the system (`en-US`, `de-DE`); `null` when it cannot be read. */
+  locale: string | null;
 }
 
 /** A network interface with an IPv4 address that can be scanned. */
@@ -41,6 +43,8 @@ export interface LanScanOptions {
   range: LanRange | null;
   /** Check the common TCP ports of every device. */
   ports: boolean;
+  /** More ports to check with the common ones (ports found by port scans before). */
+  extraPorts: number[];
   /** Keep the devices of the last scan of the same network and update them (live scan). */
   keep: boolean;
 }
@@ -117,8 +121,8 @@ export const IDLE_STATE: LanScanState = {
 
 /** Which ports a port scan of one device covers. */
 export type PortScanSpec =
-  /** The `top` ports Nmap finds open most often. */
-  | { kind: 'common'; top: number }
+  /** The `top` ports Nmap finds open most often, and the `extra` ports (found before). */
+  | { kind: 'common'; top: number; extra: number[] }
   /** 1 … 65535 */
   | { kind: 'all' }
   /** `80, 443, 1000-1100` */

@@ -1,5 +1,6 @@
 /** Pure logic of the LAN page: rows of the device table, sorting, search, texts. */
 
+import { Messages } from '../../core/i18n/messages.de';
 import { DeviceLabel } from '../../core/settings/settings.models';
 import { LanDevice, LanPhase, LanScanState } from '../../core/models/models';
 import { toCsv } from '../../shared/data-table-logic';
@@ -32,30 +33,57 @@ export interface DeviceRow {
   readonly device: LanDevice;
 }
 
+export type ColumnProperty = keyof Messages['columns'];
+
 export interface DeviceColumn {
-  readonly property: keyof DeviceRow & string;
+  readonly property: ColumnProperty;
   readonly label: string;
   /** Pixels; without it the column shares the rest of the width. */
   readonly width?: number;
 }
 
-export const DEVICE_COLUMNS: readonly DeviceColumn[] = [
-  { property: 'ipv4', label: 'IPv4-Adresse', width: 130 },
-  { property: 'ipv6Local', label: 'IPv6 lokal', width: 190 },
-  { property: 'ipv6Global', label: 'IPv6 global', width: 190 },
-  { property: 'mac', label: 'MAC-Adresse', width: 150 },
-  { property: 'hostname', label: 'Hostname', width: 240 },
-  { property: 'ping', label: 'Ping', width: 80 },
-  { property: 'vendor', label: 'Hersteller', width: 220 },
-  { property: 'dnsName', label: 'DNS-Name', width: 200 },
-  { property: 'mdnsName', label: 'mDNS-Name', width: 200 },
-  { property: 'netbiosName', label: 'SMB-Name', width: 130 },
-  { property: 'netbiosGroup', label: 'SMB-Domäne', width: 130 },
-  { property: 'ports', label: 'TCP-Ports', width: 160 },
-  { property: 'role', label: 'Rolle', width: 110 },
-  { property: 'comment', label: 'Kommentar', width: 220 },
-  { property: 'changed', label: 'Geändert', width: 90 },
+/** The columns in their order, with their widths. */
+const COLUMN_WIDTHS: readonly { property: ColumnProperty; width: number }[] = [
+  { property: 'ipv4', width: 130 },
+  { property: 'ipv6Local', width: 190 },
+  { property: 'ipv6Global', width: 190 },
+  { property: 'mac', width: 150 },
+  { property: 'hostname', width: 240 },
+  { property: 'ping', width: 80 },
+  { property: 'vendor', width: 220 },
+  { property: 'dnsName', width: 200 },
+  { property: 'mdnsName', width: 200 },
+  { property: 'netbiosName', width: 130 },
+  { property: 'netbiosGroup', width: 130 },
+  { property: 'ports', width: 160 },
+  { property: 'role', width: 110 },
+  { property: 'comment', width: 220 },
+  { property: 'changed', width: 90 },
 ];
+
+export const COLUMN_PROPERTIES: readonly ColumnProperty[] = COLUMN_WIDTHS.map((c) => c.property);
+
+/** Every column with its label in the language of `m`. */
+export function deviceColumns(m: Messages): DeviceColumn[] {
+  return COLUMN_WIDTHS.map((c) => ({ ...c, label: m.columns[c.property] }));
+}
+
+/**
+ * Columns without a value in any row (the time of change is filled by the table, so it never
+ * counts). No rows: nothing is empty, every column stays.
+ */
+export function emptyColumns(
+  rows: readonly DeviceRow[],
+  properties: readonly ColumnProperty[],
+): Set<ColumnProperty> {
+  const empty = new Set<ColumnProperty>();
+  if (rows.length === 0) return empty;
+  for (const property of properties) {
+    if (property === 'changed') continue;
+    if (rows.every((row) => row[property] === '' || row[property] === null)) empty.add(property);
+  }
+  return empty;
+}
 
 /** The key under which names and comments of a device are stored. */
 export function deviceKey(device: LanDevice): string {
@@ -68,13 +96,17 @@ function firstOf(list: readonly string[]): string {
   return list.length === 1 ? list[0] : `${list[0]} (+${list.length - 1})`;
 }
 
-export function roleText(device: LanDevice): string {
-  if (device.isSelf) return 'Dieser Rechner';
-  if (device.isGateway) return 'Router';
+export function roleText(device: LanDevice, m: Messages): string {
+  if (device.isSelf) return m.lan.thisComputer;
+  if (device.isGateway) return m.lan.router;
   return '';
 }
 
-export function toRow(device: LanDevice, labels: Readonly<Record<string, DeviceLabel>>): DeviceRow {
+export function toRow(
+  device: LanDevice,
+  labels: Readonly<Record<string, DeviceLabel>>,
+  m: Messages,
+): DeviceRow {
   const key = deviceKey(device);
   const label = labels[key];
   return {
@@ -85,13 +117,13 @@ export function toRow(device: LanDevice, labels: Readonly<Record<string, DeviceL
     mac: device.mac ?? '',
     hostname: label?.name ?? device.hostname ?? '',
     ping: device.pingMs,
-    vendor: device.vendor ?? (device.randomMac ? 'Private Adresse' : ''),
+    vendor: device.vendor ?? (device.randomMac ? m.lan.privateAddress : ''),
     dnsName: device.dnsName ?? '',
     mdnsName: device.mdnsName ?? '',
     netbiosName: device.netbiosName ?? '',
     netbiosGroup: device.netbiosGroup ?? '',
     ports: portsText(device.openPorts),
-    role: roleText(device),
+    role: roleText(device, m),
     comment: label?.comment ?? '',
     changed: '',
     device,
@@ -101,8 +133,9 @@ export function toRow(device: LanDevice, labels: Readonly<Record<string, DeviceL
 export function toRows(
   devices: readonly LanDevice[],
   labels: Readonly<Record<string, DeviceLabel>>,
+  m: Messages,
 ): DeviceRow[] {
-  return devices.map((d) => toRow(d, labels));
+  return devices.map((d) => toRow(d, labels, m));
 }
 
 /** An IPv4 address as a number for sorting; no address sorts last. */
@@ -147,7 +180,7 @@ export function searchRows(
 ): readonly DeviceRow[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length === 0) return rows;
-  const textColumns = columns.filter((c) => c.property !== 'ping' && c.property !== 'device');
+  const textColumns = columns.filter((c) => c.property !== 'ping');
   return rows.filter((row) => {
     const text = [...textColumns.map((c) => String(row[c.property] ?? '')), deviceText(row.device)]
       .join('\u0000')
@@ -157,8 +190,8 @@ export function searchRows(
 }
 
 /** The time of a change as the table shows it: `18:42:07`. */
-export function timeText(ms: number): string {
-  return new Date(ms).toLocaleTimeString('de-DE', { hour12: false });
+export function timeText(ms: number, locale: string): string {
+  return new Date(ms).toLocaleTimeString(locale, { hour12: false });
 }
 
 /** `22, 80, 443`; nothing when not checked or none open. */
@@ -178,37 +211,42 @@ export function isRunning(phase: LanPhase): boolean {
 }
 
 /** The headline: what is scanned. */
-export function scanTitle(state: LanScanState): string {
+export function scanTitle(state: LanScanState, m: Messages): string {
   const net = state.network;
-  if (!net) return 'Noch kein Scan';
-  return `Scan von ${net.first} bis ${net.last}`;
+  if (!net) return m.lan.noScanYet;
+  return m.lan.scanOf(net.first, net.last);
 }
 
 /** What the scan is doing, for the status line. */
-export function phaseText(state: LanScanState): string {
+export function phaseText(state: LanScanState, m: Messages): string {
+  const p = m.lan.phase;
   switch (state.phase) {
     case 'idle':
-      return 'Bereit';
+      return p.idle;
     case 'discovering':
-      return 'Suche Geräte …';
+      return p.discovering;
     case 'resolving':
-      return 'Frage Namen ab …';
+      return p.resolving;
     case 'stopped':
-      return 'Angehalten';
+      return p.stopped;
     case 'failed':
-      return state.error ?? 'Fehlgeschlagen';
+      return state.error ?? p.failed;
     case 'done': {
       const took =
         state.startedAt !== null && state.finishedAt !== null
-          ? ` in ${((state.finishedAt - state.startedAt) / 1000).toLocaleString('de-DE', { maximumFractionDigits: 1 })} s`
+          ? p.took(
+              ((state.finishedAt - state.startedAt) / 1000).toLocaleString(m.locale, {
+                maximumFractionDigits: 1,
+              }),
+            )
           : '';
-      return `Fertig${took}`;
+      return `${p.done}${took}`;
     }
   }
 }
 
-export function countText(shown: number, total: number): string {
-  return shown === total ? `Geräte: ${total}` : `Geräte: ${shown} von ${total}`;
+export function countText(shown: number, total: number, m: Messages): string {
+  return shown === total ? m.lan.count(total) : m.lan.countOf(shown, total);
 }
 
 /** The visible rows as CSV, with every IPv6 address (not only the first). */

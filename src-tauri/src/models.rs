@@ -22,6 +22,8 @@ pub struct SystemInfo {
     pub settings_path: String,
     /// The LAN scan works on this system (macOS for now).
     pub scan_supported: bool,
+    /// The language of the system (`en-US`, `de-DE`); `None` when it cannot be read.
+    pub locale: Option<String>,
 }
 
 /// A network interface with an IPv4 address that can be scanned.
@@ -55,6 +57,8 @@ pub struct LanScanOptions {
     pub range: Option<LanRange>,
     /// Check the common TCP ports of every device.
     pub ports: bool,
+    /// More ports to check with the common ones (ports found by port scans before).
+    pub extra_ports: Vec<u16>,
     /// Keep the devices of the last scan of the same network (live scan) and update them.
     pub keep: bool,
 }
@@ -168,8 +172,12 @@ impl Default for LanScanState {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum PortScanSpec {
-    /// The `top` ports Nmap finds open most often.
-    Common { top: u16 },
+    /// The `top` ports Nmap finds open most often, and the `extra` ports (found before).
+    Common {
+        top: u16,
+        #[serde(default)]
+        extra: Vec<u16>,
+    },
     /// 1 … 65535.
     All,
     /// `80, 443, 1000-1100`

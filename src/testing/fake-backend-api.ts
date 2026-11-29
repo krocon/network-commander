@@ -98,7 +98,10 @@ export class FakeBackendApi extends BackendApi {
     dataDir: '/data',
     settingsPath: '/data/settings.json',
     scanSupported: true,
+    locale: 'de-DE',
   };
+  /** The languages told to the backend, in order. */
+  languages: string[] = [];
   interfaces: LanInterface[] = [
     iface('en0', '192.168.178.20', {
       hardwarePort: 'Wi-Fi',
@@ -134,6 +137,12 @@ export class FakeBackendApi extends BackendApi {
   systemInfo = () => this.answer('system_info', () => this.info);
   setWindowChrome = (color: string, dark: boolean | null) =>
     this.answer(`chrome ${color} ${dark}`, () => undefined);
+
+  /** Recorded, but neither in `commands` nor failing: it runs before scans. */
+  setLanguage = (language: string) => {
+    this.languages.push(language);
+    return Promise.resolve();
+  };
 
   loadSettings = () => this.answer('settings_load', () => this.settings);
   saveSettings = (settings: object) =>

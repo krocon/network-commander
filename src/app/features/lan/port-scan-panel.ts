@@ -9,6 +9,7 @@ import {
 } from '@angular/core';
 import { ChevronDown, Radar, SlidersHorizontal, Square } from 'lucide';
 import { ActionService } from '../../core/actions/action.service';
+import { I18n } from '../../core/i18n/i18n.service';
 import { IDLE_PORT_SCAN, PortScanState } from '../../core/models/models';
 import { Icon } from '../../shared/icon';
 import { portsText } from './lan-logic';
@@ -20,11 +21,11 @@ import { portProgress, portProgressText } from './port-scan-logic';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [Icon],
   template: `
-    <section class="ports" aria-label="Port-Scan">
+    <section class="ports" [attr.aria-label]="t().ports.portScan">
       <div class="split">
         @if (scanHere()) {
           <button type="button" class="outline" (click)="stop.emit()">
-            <app-icon [icon]="square" [size]="14" /> Port-Scan anhalten
+            <app-icon [icon]="square" [size]="14" /> {{ t().ports.stop }}
           </button>
         } @else {
           <button
@@ -34,15 +35,15 @@ import { portProgress, portProgressText } from './port-scan-logic';
             [disabled]="!ip()"
             (click)="start.emit()"
           >
-            <app-icon [icon]="radar" [size]="14" /> Port-Scan
+            <app-icon [icon]="radar" [size]="14" /> {{ t().ports.portScan }}
           </button>
         }
         <button
           #portsButton
           type="button"
           class="outline chevron"
-          title="Port-Scan-Menü"
-          aria-label="Port-Scan-Menü"
+          [title]="t().ports.menu"
+          [attr.aria-label]="t().ports.menu"
           aria-haspopup="menu"
           [attr.aria-expanded]="menu()"
           (click)="menu.set(!menu())"
@@ -59,7 +60,7 @@ import { portProgress, portProgressText } from './port-scan-logic';
           <div
             class="menu"
             role="menu"
-            aria-label="Port-Scan"
+            [attr.aria-label]="t().ports.portScan"
             tabindex="-1"
             (keydown.escape)="menu.set(false); portsButton.focus()"
           >
@@ -70,12 +71,12 @@ import { portProgress, portProgressText } from './port-scan-logic';
               (click)="menu.set(false); start.emit()"
             >
               <app-icon [icon]="radar" [size]="14" />
-              <span class="grow">Port-Scan starten</span>
+              <span class="grow">{{ t().ports.start }}</span>
               <kbd>{{ actions.shortcut('PORT_SCAN_START') }}</kbd>
             </button>
             <button type="button" role="menuitem" (click)="menu.set(false); setup.emit()">
               <app-icon [icon]="sliders" [size]="14" />
-              <span class="grow">Port-Scan einrichten …</span>
+              <span class="grow">{{ t().ports.setup }}</span>
               <kbd>{{ actions.shortcut('PORT_SCAN_SETUP') }}</kbd>
             </button>
           </div>
@@ -90,7 +91,7 @@ import { portProgress, portProgressText } from './port-scan-logic';
           <div
             class="progress"
             role="progressbar"
-            aria-label="Fortschritt des Port-Scans"
+            [attr.aria-label]="t().ports.progress"
             aria-valuemin="0"
             aria-valuemax="100"
             [attr.aria-valuenow]="percent()"
@@ -201,6 +202,7 @@ export class PortScanPanel {
   readonly setup = output<void>();
 
   protected readonly actions = inject(ActionService);
+  protected readonly t = inject(I18n).t;
   protected readonly radar = Radar;
   protected readonly square = Square;
   protected readonly chevron = ChevronDown;
@@ -221,11 +223,12 @@ export class PortScanPanel {
   protected readonly scanText = computed(() => {
     const scan = this.ownScan();
     if (!scan) return '';
-    const open = scan.open.length === 0 ? 'keiner offen' : `offen: ${portsText(scan.open)}`;
-    if (scan.running) return `${portProgressText(scan)} · ${open}`;
+    const m = this.t();
+    const open = scan.open.length === 0 ? m.ports.noneOpen : m.ports.open(portsText(scan.open));
+    if (scan.running) return `${portProgressText(scan, m)} · ${open}`;
     const how = scan.stopped
-      ? `Angehalten nach ${portProgressText(scan)}`
-      : `Fertig: ${scan.label}`;
+      ? m.ports.stoppedAfter(portProgressText(scan, m))
+      : m.ports.finished(scan.label);
     return `${how} · ${open}`;
   });
 }

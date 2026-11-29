@@ -1,3 +1,4 @@
+import { de } from '../../core/i18n/messages.de';
 import { iface } from '../../../testing/fake-backend-api';
 import {
   hostBounds,
@@ -24,18 +25,18 @@ describe('scan-setup-logic', () => {
 
   it('checks a range like the backend', () => {
     expect(hostBounds(en0).map(ipText)).toEqual(['192.168.178.1', '192.168.178.254']);
-    expect(rangeError('192.168.178.1', '192.168.178.100', en0)).toBeNull();
-    expect(rangeError('192.168.178.9', '192.168.178.9', en0)).toBeNull();
-    expect(rangeError('192.168.178', '192.168.178.9', en0)).toContain('„Von“');
-    expect(rangeError('192.168.178.1', 'x', en0)).toContain('„Bis“');
-    expect(rangeError('192.168.178.0', '192.168.178.9', en0)).toContain(
+    expect(rangeError('192.168.178.1', '192.168.178.100', en0, de)).toBeNull();
+    expect(rangeError('192.168.178.9', '192.168.178.9', en0, de)).toBeNull();
+    expect(rangeError('192.168.178', '192.168.178.9', en0, de)).toContain('„Von“');
+    expect(rangeError('192.168.178.1', 'x', en0, de)).toContain('„Bis“');
+    expect(rangeError('192.168.178.0', '192.168.178.9', en0, de)).toContain(
       '192.168.178.1 – 192.168.178.254',
     );
-    expect(rangeError('192.168.179.1', '192.168.179.9', en0)).toContain('im Netz von en0');
-    expect(rangeError('192.168.178.20', '192.168.178.10', en0)).toContain('vor');
+    expect(rangeError('192.168.179.1', '192.168.179.9', en0, de)).toContain('im Netz von en0');
+    expect(rangeError('192.168.178.20', '192.168.178.10', en0, de)).toContain('vor');
     const big = iface('en7', '10.1.2.3', { prefix: 16 });
-    expect(rangeError('10.1.0.1', '10.1.4.0', big)).toBeNull();
-    expect(rangeError('10.1.0.1', '10.1.4.1', big)).toContain('1024');
+    expect(rangeError('10.1.0.1', '10.1.4.0', big, de)).toBeNull();
+    expect(rangeError('10.1.0.1', '10.1.4.1', big, de)).toContain('1024');
   });
 
   it('labels, sizes and filters ranges', () => {
