@@ -29,8 +29,12 @@ async fn save_with_dialog(
 ) -> AppResult<Option<String>> {
     if content.len() > MAX_EXPORT_BYTES {
         return Err(AppError::invalid(crate::tr!(
-            "die Datei ist zu groß",
-            "the file is too large"
+            de: "die Datei ist zu groß",
+            en: "the file is too large",
+            fr: "le fichier est trop volumineux",
+            es: "el archivo es demasiado grande",
+            pl: "plik jest zbyt duży",
+            ru: "файл слишком велик",
         )));
     }
     let Some(path) = pick_save_path(app, default_name).await? else {
@@ -51,10 +55,18 @@ async fn pick_save_path(
 ) -> AppResult<Option<std::path::PathBuf>> {
     let name = safe_name(default_name, "export.txt");
     let app = app.clone();
+    let title = crate::tr!(
+        de: "Speichern unter",
+        en: "Save As",
+        fr: "Enregistrer sous",
+        es: "Guardar como",
+        pl: "Zapisz jako",
+        ru: "Сохранить как",
+    );
     let picked = tauri::async_runtime::spawn_blocking(move || {
         app.dialog()
             .file()
-            .set_title("Speichern unter")
+            .set_title(&title)
             .set_file_name(&name)
             .blocking_save_file()
     })

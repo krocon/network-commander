@@ -1,63 +1,67 @@
+> **[English](README.md)** · [Deutsch](README-de.md) · [Français](README-fr.md) · [Español](README-es.md) · [Polski](README-pl.md) · [Русский](README-ru.md)
+
 # Network Commander
 
-Ein schneller, einfacher LAN-Scanner für den Desktop: ein Klick, und nach wenigen Sekunden stehen alle Geräte des
-lokalen Netzes in einer Liste – mit IPv4- und IPv6-Adressen, MAC-Adresse, Hersteller, Hostnamen und Ping-Status.
-Tauri 2 + Angular 22 + Rust, ohne Root-Rechte, ohne externe Werkzeuge, ohne Cloud.
+A fast, straightforward LAN scanner for the desktop: one click, and within a few seconds every device on the local
+network appears in a clean table — with IPv4 and IPv6 addresses, MAC address, vendor, hostnames, and ping status.
+Built with Tauri 2 + Angular 22 + Rust, requiring no root privileges, no external tools, and no cloud.
 
-## Funktionen
+## Features
 
-- **Scan in Sekunden**: ICMP-Echo an jede Adresse des Netzes (drei Runden für stille Geräte), parallel dazu die
-  ARP-Tabelle des Systems – so erscheinen auch Geräte, deren Firewall Ping verwirft. Ein /24 dauert etwa 4 s.
-- **Namen aus drei Quellen**: Reverse-DNS beim Router (er kennt seine DHCP-Clients), Reverse-mDNS beim Gerät selbst
-  (Bonjour: iPhones, Macs, Shellys, Sonos …) und NetBIOS (Windows, NAS, Samba) mit Arbeitsgruppe.
-- **Hersteller** aus den IEEE-Registern (MA-L, MA-M, MA-S), eingebaut; private (zufällige) MAC-Adressen werden als
-  solche gezeigt.
-- **IPv6**: Echo an alle Knoten des Links (`ff02::1`), die NDP-Tabelle ordnet die Adressen den Geräten zu; lokale und
-  globale Adressen in eigenen Spalten. Geräte nur mit IPv6 erscheinen ebenfalls.
-- **Offene TCP-Ports** (22 gängige: SSH, HTTP(S), SMB, Drucker, AirPlay, Proxmox …), abschaltbar.
-- **Port-Scan eines Geräts** im Detailbereich (⌘T, einrichten mit ⌘G): die N häufigsten TCP-Ports (Rangliste aus
-  Nmap), alle 65535 Ports (etwa 3,5 Minuten) oder eine eigene Liste wie `80, 443, 1000-1100`; mit Fortschritt und
-  Anhalten. Gefundene Ports merkt sich die App („gelernte Ports“): Jeder Scan prüft sie mit, „die N häufigsten“
-  nimmt sie dazu; in den Einstellungen lassen sie sich vergessen.
-- **Einmaliger Scan oder Live-Scan** (Menü am Start-Knopf): der Live-Scan wiederholt sich, die Liste bleibt, nur
-  geänderte Zellen werden neu geschrieben und blitzen kurz auf; die Spalte „Geändert“ zeigt, wann.
-- **Scan-Dialog** („Bereich“): Schnittstelle mit Name, MAC, IP/Maske und Gateway; Teilbereich Von/Bis, Bereiche
-  speichern und wiederverwenden.
-- Spalten wie in LanScan: IPv4, IPv6 lokal/global, MAC, Hostname, Ping, Hersteller, DNS-, mDNS-, SMB-Name,
-  SMB-Domäne, TCP-Ports, Kommentar.
-- **Details** rechts: alle Adressen und Namen des gewählten Geräts, Rolle (Router, dieser Rechner), das gescannte Netz.
-- **Eigene Namen und Kommentare** je Gerät (gespeichert nach MAC-Adresse, überleben DHCP-Wechsel).
-- Spalten, die bei allen Geräten leer sind, werden ausgeblendet (abschaltbar).
-- **Deutsch und Englisch**: die Sprache des Systems oder fest gewählt in den Einstellungen.
-- Suche über alle Namen und Adressen, CSV-Export, Spaltenwahl, 17 Farbschemata, Tastenkürzel.
-- Automatischer Scan beim Start (abschaltbar).
+- **Scan in seconds**: sends ICMP Echo requests to every address on the subnet (three rounds to catch quiet devices)
+  while reading the system ARP table in parallel, so hosts whose firewall drops ping still show up. A `/24` completes
+  in roughly 4 s.
+- **Names from three sources**: reverse DNS against the router (which knows its DHCP leases), reverse mDNS directly
+  against the device (Bonjour: iPhones, Macs, Shellys, Sonos …), and NetBIOS (Windows, NAS, Samba) including workgroup.
+- **Vendor lookup** built in from the IEEE registries (MA-L, MA-M, MA-S); private (randomized) MAC addresses are
+  flagged accordingly.
+- **IPv6**: sends ICMPv6 Echo to the all-nodes link-local multicast address (`ff02::1`) and maps addresses to devices
+  via the NDP table; link-local and global addresses appear in separate columns. IPv6-only devices are shown too.
+- **Open TCP ports** (22 common ports: SSH, HTTP(S), SMB, printers, AirPlay, Proxmox …), toggleable.
+- **Per-device Port Scan** in the details pane (`⌘T`, configure with `⌘G`): the N most common TCP ports (ranked from
+  Nmap), all 65,535 ports (about 3.5 minutes), or a custom list such as `80, 443, 1000-1100`, with live progress and
+  stop control. Discovered open ports are remembered (“learned ports”): every regular scan checks them alongside the
+  common ports, and “the N most common” includes them automatically; you can forget them in Settings.
+- **One Time Scan or Live Scan** (menu on the start button): Live Scan repeats continuously while keeping the list
+  intact — only changed cells are updated and briefly flash, and the “Changed” column shows when.
+- **Scan dialog** (“Range”): shows each interface with name, MAC, IP/mask, and gateway; supports From/To subranges as
+  well as saving and reusing ranges.
+- LanScan-style columns: IPv4, IPv6 Local/Global, MAC, Hostname, Ping, Vendor, DNS Name, mDNS Name, SMB Name, SMB
+  Domain, TCP Ports, Comments.
+- **Details** pane on the right: all addresses and names of the selected device, role (Router, This computer), and the
+  scanned network.
+- **Custom names and comments** per device (stored by MAC address so they survive DHCP renewals).
+- Columns that are empty across all devices are automatically hidden (toggleable).
+- **Six languages** (English, German, French, Spanish, Polish, Russian): automatic system locale detection (`system`)
+  or fixed selection in Settings (`de`, `en`, `fr`, `es`, `pl`, `ru`).
+- Instant search across all names and addresses, CSV export, column picker, 17 colour schemes, keyboard shortcuts.
+- Automatic scan on startup (toggleable).
 
-Ohne gewählten Teilbereich wird das Netz der Schnittstelle gescannt: ab /22 ganz, größere Netze im /24 um die eigene
-Adresse; ein Teilbereich hat höchstens 1024 Adressen.
-Alle Abfragen bleiben im lokalen Netz.
+Without a selected subrange, the interface's network is scanned in full up to `/22`, and larger networks scan the `/24`
+around this computer's address; a custom subrange holds at most 1,024 addresses.
+All queries stay strictly inside the local network.
 
-## Plattformen
+## Platforms
 
-Der Scan läuft vorerst unter **macOS**. Beim ersten Scan fragt macOS nach der Freigabe „Lokales Netzwerk“; ohne sie
-gibt das System die ARP-Tabelle nicht heraus (dann fehlen MAC-Adressen und Hersteller – die App sagt das). Die
-Freigabe lässt sich unter Systemeinstellungen → Datenschutz & Sicherheit → Lokales Netzwerk nachholen. Ohne sie
-antworten nur der Router und der eigene Mac. Selbst gebaute Bundles sind ad hoc signiert: Nach jedem neuen Build
-fragt macOS erneut.
+Scanning currently runs on **macOS**. On the first scan, macOS asks for “Local Network” permission; without it the
+system withholds the ARP table (meaning MAC addresses and vendors are missing — the app alerts you). You can grant it
+later under System Settings → Privacy & Security → Local Network. Without this permission, only the router and your
+own Mac respond. Self-built bundles are ad-hoc signed, so macOS prompts again after each new build.
 
-## Entwicklung
+## Development
 
-Voraussetzungen: Node ≥ 22, pnpm 12, Rust stable.
+Prerequisites: Node ≥ 22, pnpm 12, Rust stable.
 
-| Zweck | Befehl |
+| Purpose | Command |
 |---|---|
-| App starten | `pnpm tauri:dev` |
-| Nur Oberfläche im Browser (ohne Scan) | `pnpm start` |
-| Alle Prüfungen | `pnpm check` |
-| Echter Scan als Test | `cargo test --manifest-path src-tauri/Cargo.toml --lib real_scan -- --ignored --nocapture` |
-| Build macOS | `pnpm tauri:build:mac` |
+| Run the desktop app | `pnpm tauri:dev` |
+| Run UI only in browser (no scanning) | `pnpm start` |
+| Run all checks | `pnpm check` |
+| Run a real scan as a test | `cargo test --manifest-path src-tauri/Cargo.toml --lib real_scan -- --ignored --nocapture` |
+| Build for macOS | `pnpm tauri:build:mac` |
 
-Aufbau und Entscheidungen: [docs/architecture.md](docs/architecture.md), Arbeitsweise: [CLAUDE.md](CLAUDE.md).
+Architecture and design decisions: [docs/architecture.md](docs/architecture.md), colour schemes: [docs/themes.md](docs/themes.md), workflow conventions: [CLAUDE.md](CLAUDE.md).
 
-## Lizenz
+## License
 
-MIT – Drittanbieter-Software siehe [NOTICE.md](NOTICE.md).
+MIT — for third-party software notices see [NOTICE.md](NOTICE.md).

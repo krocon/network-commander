@@ -73,8 +73,12 @@ pub fn pick_interface<'a>(
     if let Some(name) = requested {
         return interfaces.iter().find(|i| i.name == name).ok_or_else(|| {
             AppError::invalid(crate::tr!(
-                "Die Schnittstelle {name} hat keine IPv4-Adresse.",
-                "The interface {name} has no IPv4 address."
+                de: "Die Schnittstelle {name} hat keine IPv4-Adresse.",
+                en: "The interface {name} has no IPv4 address.",
+                fr: "L’interface {name} n’a pas d’adresse IPv4.",
+                es: "La interfaz {name} no tiene dirección IPv4.",
+                pl: "Interfejs {name} nie ma adresu IPv4.",
+                ru: "У интерфейса {name} нет IPv4-адреса.",
             ))
         });
     }
@@ -85,8 +89,12 @@ pub fn pick_interface<'a>(
             AppError::new(
                 ErrorCode::NetworkError,
                 crate::tr!(
-                    "Keine Netzwerkschnittstelle mit IPv4-Adresse gefunden – ist der Rechner mit einem Netzwerk verbunden?",
-                    "No network interface with an IPv4 address – is this computer connected to a network?"
+                    de: "Keine Netzwerkschnittstelle mit IPv4-Adresse gefunden – ist der Rechner mit einem Netzwerk verbunden?",
+                    en: "No network interface with an IPv4 address – is this computer connected to a network?",
+                    fr: "Aucune interface réseau avec une adresse IPv4 trouvée – cet ordinateur est-il connecté à un réseau ?",
+                    es: "No se encontró ninguna interfaz de red con dirección IPv4; ¿está este equipo conectado a una red?",
+                    pl: "Nie znaleziono interfejsu sieciowego z adresem IPv4 – czy komputer jest połączony z siecią?",
+                    ru: "Сетевой интерфейс с IPv4-адресом не найден — подключён ли компьютер к сети?",
                 ),
             )
         })
@@ -327,8 +335,12 @@ impl LanService {
             return Err(AppError::new(
                 ErrorCode::Unsupported,
                 crate::tr!(
-                    "der LAN-Scan läuft vorerst nur unter macOS",
-                    "the LAN scan works only on macOS for now"
+                    de: "der LAN-Scan läuft vorerst nur unter macOS",
+                    en: "the LAN scan works only on macOS for now",
+                    fr: "l’analyse LAN ne fonctionne pour l’instant que sous macOS",
+                    es: "el escaneo LAN solo funciona en macOS por ahora",
+                    pl: "skanowanie LAN działa na razie tylko w systemie macOS",
+                    ru: "сканирование LAN пока работает только в macOS",
                 ),
             ));
         }
@@ -340,8 +352,12 @@ impl LanService {
                 let parse = |v: &str| {
                     v.trim().parse::<Ipv4Addr>().map_err(|_| {
                         AppError::invalid(crate::tr!(
-                            "„{v}“ ist keine IPv4-Adresse",
-                            "“{v}” is no IPv4 address"
+                            de: "„{v}“ ist keine IPv4-Adresse",
+                            en: "“{v}” is no IPv4 address",
+                            fr: "« {v} » n’est pas une adresse IPv4",
+                            es: "«{v}» no es una dirección IPv4",
+                            pl: "„{v}” nie jest adresem IPv4",
+                            ru: "«{v}» не является IPv4-адресом",
                         ))
                     })
                 };
@@ -471,14 +487,22 @@ impl LanService {
     pub async fn port_scan_start(&self, ip: &str, spec: &PortScanSpec) -> AppResult<PortScanState> {
         let ip: Ipv4Addr = ip.trim().parse().map_err(|_| {
             AppError::invalid(crate::tr!(
-                "„{ip}“ ist keine IPv4-Adresse",
-                "“{ip}” is no IPv4 address"
+                de: "„{ip}“ ist keine IPv4-Adresse",
+                en: "“{ip}” is no IPv4 address",
+                fr: "« {ip} » n’est pas une adresse IPv4",
+                es: "«{ip}» no es una dirección IPv4",
+                pl: "„{ip}” nie jest adresem IPv4",
+                ru: "«{ip}» не является IPv4-адресом",
             ))
         })?;
         if !self.inner.lock().v4.contains_key(&ip) {
             return Err(AppError::invalid(crate::tr!(
-                "{ip} ist kein Gerät der Liste – erst das Netz scannen",
-                "{ip} is no device of the list – scan the network first"
+                de: "{ip} ist kein Gerät der Liste – erst das Netz scannen",
+                en: "{ip} is no device of the list – scan the network first",
+                fr: "{ip} ne figure pas dans la liste – lancez d’abord une analyse du réseau",
+                es: "{ip} no es un dispositivo de la lista; escanea primero la red",
+                pl: "{ip} nie znajduje się na liście – najpierw przeskanuj sieć",
+                ru: "{ip} отсутствует в списке — сначала просканируйте сеть",
             )));
         }
         let (ports, label) = portscan::ports_of(spec)?;
@@ -584,8 +608,12 @@ async fn discover(inner: &Arc<Inner>, plan: &Plan, mut found: impl FnMut(Ipv4Add
         Err(e) => {
             log::warn!("no ICMP socket: {e}");
             hints.push(crate::tr!(
-                "Ping ist nicht möglich ({e}); Geräte werden nur über die ARP-Tabelle gefunden.",
-                "Ping is not possible ({e}); devices are found through the ARP table only."
+                de: "Ping ist nicht möglich ({e}); Geräte werden nur über die ARP-Tabelle gefunden.",
+                en: "Ping is not possible ({e}); devices are found through the ARP table only.",
+                fr: "Le ping est impossible ({e}) ; les appareils sont détectés uniquement via la table ARP.",
+                es: "No es posible hacer ping ({e}); los dispositivos se detectan solo mediante la tabla ARP.",
+                pl: "Ping jest niemożliwy ({e}); urządzenia są wykrywane wyłącznie na podstawie tablicy ARP.",
+                ru: "Пинг невозможен ({e}); устройства обнаруживаются только по таблице ARP.",
             ));
             None
         }
@@ -673,12 +701,24 @@ async fn discover(inner: &Arc<Inner>, plan: &Plan, mut found: impl FnMut(Ipv4Add
     }
     if hidden && cfg!(target_os = "macos") {
         hints.push(crate::tr!(
-            "macOS gibt die ARP-Tabelle nicht frei: MAC-Adressen und Hersteller fehlen, Geräte ohne \
-             Ping-Antwort werden nicht gefunden. Abhilfe: Systemeinstellungen → Datenschutz & \
-             Sicherheit → Lokales Netzwerk → Network Commander erlauben.",
-            "macOS does not hand out the ARP table: MAC addresses and vendors are missing, devices \
-             that do not answer ping are not found. Fix: System Settings → Privacy & Security → \
-             Local Network → allow Network Commander."
+            de: "macOS gibt die ARP-Tabelle nicht frei: MAC-Adressen und Hersteller fehlen, Geräte ohne \
+                 Ping-Antwort werden nicht gefunden. Abhilfe: Systemeinstellungen → Datenschutz & \
+                 Sicherheit → Lokales Netzwerk → Network Commander erlauben.",
+            en: "macOS does not hand out the ARP table: MAC addresses and vendors are missing, devices \
+                 that do not answer ping are not found. Fix: System Settings → Privacy & Security → \
+                 Local Network → allow Network Commander.",
+            fr: "macOS ne communique pas la table ARP : les adresses MAC et les fabricants manquent, \
+                 et les appareils qui ne répondent pas au ping ne sont pas détectés. Solution : \
+                 Réglages Système → Confidentialité et sécurité → Réseau local → autoriser Network Commander.",
+            es: "macOS no entrega la tabla ARP: faltan las direcciones MAC y los fabricantes, y no se \
+                 detectan los dispositivos que no responden al ping. Solución: Ajustes del Sistema → \
+                 Privacidad y seguridad → Red local → permitir Network Commander.",
+            pl: "macOS nie udostępnia tablicy ARP: brakuje adresów MAC i producentów, a urządzenia \
+                 nieodpowiadające na ping nie są wykrywane. Rozwiązanie: Ustawienia systemowe → \
+                 Prywatność i ochrona → Sieć lokalna → zezwól Network Commander.",
+            ru: "macOS не предоставляет таблицу ARP: отсутствуют MAC-адреса и производители, а \
+                 устройства, не отвечающие на пинг, не обнаруживаются. Решение: Системные настройки → \
+                 Конфиденциальность и безопасность → Локальная сеть → разрешить Network Commander.",
         ));
     }
     log::info!("LAN scan {id}: {answered} ping answers");

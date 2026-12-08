@@ -113,20 +113,32 @@ pub fn check_range(
     };
     if !in_range(first, low, high) || !in_range(last, low, high) {
         return Err(AppError::invalid(crate::tr!(
-            "der Bereich muss im Netz der Schnittstelle liegen ({low} – {high})",
-            "the range must be in the network of the interface ({low} – {high})"
+            de: "der Bereich muss im Netz der Schnittstelle liegen ({low} – {high})",
+            en: "the range must be in the network of the interface ({low} – {high})",
+            fr: "la plage doit se trouver dans le réseau de l’interface ({low} – {high})",
+            es: "el rango debe estar en la red de la interfaz ({low} – {high})",
+            pl: "zakres musi mieścić się w sieci interfejsu ({low} – {high})",
+            ru: "диапазон должен находиться в сети интерфейса ({low} – {high})",
         )));
     }
     if u32::from(first) > u32::from(last) {
         return Err(AppError::invalid(crate::tr!(
-            "„Von“ muss vor „Bis“ liegen",
-            "“From” must come before “To”"
+            de: "„Von“ muss vor „Bis“ liegen",
+            en: "“From” must come before “To”",
+            fr: "« De » doit précéder « À »",
+            es: "«Desde» debe ser anterior a «Hasta»",
+            pl: "„Od” musi być mniejsze lub równe „Do”",
+            ru: "«От» должно быть не больше «До»",
         )));
     }
     if u32::from(last) - u32::from(first) + 1 > MAX_ADDRESSES {
         return Err(AppError::invalid(crate::tr!(
-            "höchstens {MAX_ADDRESSES} Adressen auf einmal",
-            "at most {MAX_ADDRESSES} addresses at a time"
+            de: "höchstens {MAX_ADDRESSES} Adressen auf einmal",
+            en: "at most {MAX_ADDRESSES} addresses at a time",
+            fr: "au maximum {MAX_ADDRESSES} adresses à la fois",
+            es: "como máximo {MAX_ADDRESSES} direcciones a la vez",
+            pl: "maksymalnie {MAX_ADDRESSES} adresów jednocześnie",
+            ru: "не более {MAX_ADDRESSES} адресов за раз",
         )));
     }
     Ok((first, last))

@@ -1,4 +1,4 @@
-import { LanguageSetting } from '../i18n/i18n-logic';
+import { LanguageSetting, isLanguage } from '../i18n/i18n-logic';
 import { LanRange } from '../models/models';
 import { DEFAULT_SELECTION, ThemeSelection, sanitizeSelection } from '../theme/theme.models';
 
@@ -188,7 +188,7 @@ export function mergeSettings(saved: unknown): Settings {
   const iface = s['scanInterface'];
   return {
     themeSelection: sanitizeSelection(s['themeSelection']),
-    language: s['language'] === 'de' || s['language'] === 'en' ? s['language'] : 'system',
+    language: isLanguage(s['language']) ? s['language'] : 'system',
     detailsOpen: bool(s['detailsOpen'], DEFAULT_SETTINGS.detailsOpen),
     detailsWidth:
       typeof width === 'number' && Number.isFinite(width)

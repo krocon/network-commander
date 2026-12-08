@@ -21,8 +21,8 @@ pub fn system_info(app: AppHandle, state: State<'_, AppState>) -> SystemInfo {
     }
 }
 
-/// The language of the messages of the backend (`de`, `en`, `en-US` …; anything but English is
-/// German).
+/// Sets the language of the backend (`de`, `en`, `fr`, `es`, `pl`, `ru`, regional tags, or
+/// `"system"`).
 #[tauri::command]
 pub fn set_language(app: AppHandle, language: String) {
     crate::i18n::set_language(&language);
@@ -34,8 +34,12 @@ pub fn set_language(app: AppHandle, language: String) {
 pub fn clipboard_write_text(app: AppHandle, text: String) -> AppResult<()> {
     if text.len() > MAX_CLIPBOARD_BYTES {
         return Err(AppError::invalid(crate::tr!(
-            "der Text ist zu groß für die Zwischenablage",
-            "the text is too large for the clipboard"
+            de: "der Text ist zu groß für die Zwischenablage",
+            en: "the text is too large for the clipboard",
+            fr: "le texte est trop volumineux pour le presse-papiers",
+            es: "el texto es demasiado grande para el portapapeles",
+            pl: "tekst jest zbyt duży dla schowka",
+            ru: "текст слишком велик для буфера обмена",
         )));
     }
     app.clipboard()

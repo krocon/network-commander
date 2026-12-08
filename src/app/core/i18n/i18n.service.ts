@@ -3,11 +3,15 @@ import { Injectable, computed, effect, inject } from '@angular/core';
 import { BackendApi } from '../api/backend-api';
 import { SettingsService } from '../settings/settings.service';
 import { SystemStore } from '../state/system.store';
-import { Language, languageOf, resolveLanguage } from './i18n-logic';
+import { Language, languageOf, matchLanguage, resolveLanguage } from './i18n-logic';
 import { Messages, de } from './messages.de';
 import { en } from './messages.en';
+import { es } from './messages.es';
+import { fr } from './messages.fr';
+import { pl } from './messages.pl';
+import { ru } from './messages.ru';
 
-const MESSAGES: Readonly<Record<Language, Messages>> = { de, en };
+const MESSAGES: Readonly<Record<Language, Messages>> = { de, en, fr, es, pl, ru };
 
 /**
  * The language of the app: the setting, or the language of the operating system. `t()` holds
@@ -57,6 +61,13 @@ export class I18n {
   }
 
   private browserLocale(): string | null {
-    return this.document.defaultView?.navigator.language ?? null;
+    const nav = this.document.defaultView?.navigator;
+    if (!nav) return null;
+    if (Array.isArray(nav.languages)) {
+      for (const tag of nav.languages) {
+        if (matchLanguage(tag) !== null) return tag;
+      }
+    }
+    return nav.language ?? null;
   }
 }

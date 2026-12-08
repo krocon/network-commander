@@ -1,96 +1,105 @@
-# Architektur
+> **[English](architecture.md)** · [Deutsch](de/architecture.md) · [Français](fr/architecture.md) · [Español](es/architecture.md) · [Polski](pl/architecture.md) · [Русский](ru/architecture.md)
 
-Network Commander ist ein LAN-Scanner: eine Seite mit Geräteliste, Details und Statuszeile, dazu der Scan-Dialog
-(Schnittstelle, Teilbereich) und die Einstellungen.
+# Architecture
 
-## Schichten
+Network Commander is a desktop LAN scanner: a single main view with a device list, details pane, and status bar, plus
+the scan dialog (interface, subrange) and Settings.
+
+## Layers
 
 ```
 Angular (src/app)                      Rust (src-tauri/src)
-  features/lan/lan.page  ─┐              commands/  (dünn, kennen Tauri)
+  features/lan/lan.page  ─┐              commands/  (thin, Tauri-aware)
   features/lan/lan.store ─┼─ BackendApi ─► lan.rs, settings.rs, system.rs, files.rs
   core/settings          ─┘   (invoke)       │
-                    ◄── lan://state ──────── services/  (ohne Tauri)
-                         (listen)              lan/ (Scan), neighbors, exec, settings_store
+                    ◄── lan://state ──────── services/  (no Tauri)
+                         (listen)              lan/ (scan), neighbors, exec, settings_store
 ```
 
-- Nur `core/backend/call.ts` ruft `invoke()`, nur `core/backend/events.ts` ruft `listen()`; alles andere geht über
-  `BackendApi` (Tests: `src/testing/fake-backend-api.ts`).
-- Nur `lib.rs` und `commands/` kennen Tauri; Dienste melden über den Trait `Notifier` (Tests: `Recorder`).
+- Only `core/backend/call.ts` calls `invoke()` and only `core/backend/events.ts` calls `listen()`; everything else
+  goes through `BackendApi` (tests: `src/testing/fake-backend-api.ts`).
+- Only `lib.rs` and `commands/` know about Tauri; services report updates through the `Notifier` trait (tests:
+  `Recorder`).
 
 ## Commands
 
-| Command | Zweck |
+| Command | Purpose |
 |---|---|
-| `system_info` | Version, System, Pfad der Einstellungen, `scanSupported`, `locale` (Sprache des Systems) |
-| `set_language` | Sprache der Meldungen des Backends (Fehler, Hinweise, Beschriftungen): `de`/`en` |
-| `set_window_chrome` | Fensterrahmen in den Farben des Schemas, zeigt das Fenster |
-| `settings_load`, `settings_save` | Einstellungen als ein JSON-Objekt (`<app-data>/settings.json`, ≤ 1 MiB, atomar) |
-| `file_save_text` | CSV-Export: nativer Speichern-Dialog, der Pfad kommt nie aus dem Frontend |
-| `lan_interfaces` | Schnittstellen mit IPv4: Name des Systems (`networksetup`), MAC, Maske, Gateway, Standardbereich |
-| `lan_scan_start` | `LanScanOptions`: Schnittstelle, Teilbereich (geprüft), TCP-Ports, `extraPorts` (gelernte), `keep` (Live-Runde) |
-| `lan_scan_stop`, `lan_scan_clear`, `lan_scan_state` | Scan anhalten, leeren, Zustand lesen |
-| `lan_port_scan_start` | Port-Scan eines Geräts der Liste: `PortScanSpec` (`common` mit `top` und `extra`, `all`, `list`) |
-| `lan_port_scan_stop`, `lan_port_scan_state` | Port-Scan anhalten, Zustand lesen |
+| `system_info` | Version, OS, settings path, `scanSupported`, `locale` (system language) |
+| `set_language` | Language for backend messages (errors, hints, labels): `de`, `en`, `fr`, `es`, `pl`, `ru` |
+| `set_window_chrome` | Applies the colour scheme to the window frame and shows the window |
+| `settings_load`, `settings_save` | Settings as a single JSON object (`<app-data>/settings.json`, ≤ 1 MiB, atomic) |
+| `file_save_text` | CSV export: native save dialog — the file path never comes from the frontend |
+| `lan_interfaces` | Interfaces with IPv4: system name (`networksetup`), MAC, mask, gateway, default range |
+| `lan_scan_start` | `LanScanOptions`: interface, subrange (validated), TCP ports, `extraPorts` (learned), `keep` (live round) |
+| `lan_scan_stop`, `lan_scan_clear`, `lan_scan_state` | Stop scan, clear results, read current state |
+| `lan_port_scan_start` | Port scan for a device in the list: `PortScanSpec` (`common` with `top` and `extra`, `all`, `list`) |
+| `lan_port_scan_stop`, `lan_port_scan_state` | Stop port scan, read current state |
 
-Event: `lan://state` – der ganze `LanScanState`, höchstens alle 120 ms (während der Suche immer, wegen des
-Fortschritts). `scanId` zählt hoch; das Frontend verwirft Zustände älterer Scans.
+Event: `lan://state` — the full `LanScanState`, throttled to at most once every 120 ms (always emitted during
+discovery so progress stays smooth). `scanId` increments monotonically; the frontend discards states from older scans.
 
-Event: `lan://ports` – der ganze `PortScanState` (Gerät, Beschreibung, erledigt/gesamt, offene Ports), höchstens
-alle 150 ms; ebenfalls mit eigener `scanId`.
+Event: `lan://ports` — the full `PortScanState` (device, label, done/total, open ports), throttled to at most once
+every 150 ms; also carries its own `scanId`.
 
-## Ablauf eines Scans (`services/lan/mod.rs`)
+## Scan Lifecycle (`services/lan/mod.rs`)
 
-1. **Netz**: Schnittstelle aus der Einstellung, sonst die der Standard-Route (`route -n get default`), sonst die erste.
-   Bereich: der gewählte Teilbereich (im Netz der Schnittstelle, ≤ 1024 Adressen, `network::check_range`), sonst ab
-   /22 das ganze Netz, sonst das /24 um die eigene Adresse (`network::scan_range`). Mit `keep` (Live-Scan) bleiben die
-   Geräte desselben Netzes und werden aktualisiert.
-2. **Suche (2,6 s)**: ein Task sendet ICMP-Echo an jede Adresse (Runden bei 0, 800, 1600 ms; spätere nur an die
-   stillen) und ein UDP-Datagramm an Port 9, damit das System auch ohne ICMP-Socket per ARP auflöst. Der Haupt-Task
-   liest Antworten und alle 400 ms die ARP-Tabelle (macOS: Routing-Sysctl im eigenen Prozess, `route_dump.rs`). Jedes neue Gerät startet sofort seine Namensabfragen.
-3. **Namen** je Gerät (höchstens 48 gleichzeitig, je 1,5 s): PTR beim Resolver (erste IPv4-`nameserver` aus
-   `/etc/resolv.conf`, sonst Gateway), PTR per mDNS-Unicast an `<ip>:5353`, NetBIOS-Node-Status an `<ip>:137`.
-   Bester Name: DNS > mDNS > NetBIOS. Mit `ports`: TCP-Connect auf 22 gängige Ports (`ports.rs`, ≤ 96 gleichzeitig,
-   800 ms), je Gerät einmal.
-4. **IPv6**: ICMPv6-Echo an `ff02::1` von jeder eigenen Adresse; danach die NDP-Tabelle (gleicher Sysctl), Zuordnung über die MAC.
-5. Ende: Phase `done`; `stop` bricht den Task ab – `JoinSet`s räumen alle Unter-Tasks und Sockets weg.
+1. **Network**: interface from Settings, falling back to the default route (`route -n get default`), then the first
+   available interface. Range: the chosen subrange (within the interface's subnet, ≤ 1,024 addresses,
+   `network::check_range`), otherwise the full subnet up to `/22` or the `/24` around this computer's address
+   (`network::scan_range`). With `keep` (Live Scan), devices on the same network remain and are updated in place.
+2. **Discovery (2.6 s)**: a task sends ICMP Echo to every address (rounds at 0, 800, and 1,600 ms; later rounds only
+   target silent hosts) plus a UDP datagram to port 9 so the OS still resolves ARP even without an ICMP socket. The
+   main task reads replies and polls the ARP table every 400 ms (macOS: in-process routing sysctl, `route_dump.rs`).
+   Each newly discovered device immediately triggers its name lookups.
+3. **Names** per device (at most 48 concurrent, 1.5 s timeout each): PTR via the resolver (first IPv4 `nameserver` in
+   `/etc/resolv.conf`, otherwise the gateway), PTR via unicast mDNS to `<ip>:5353`, and NetBIOS Node Status to
+   `<ip>:137`. Priority: DNS > mDNS > NetBIOS. When `ports` is enabled: TCP connect to 22 common ports (`ports.rs`,
+   ≤ 96 concurrent, 800 ms), once per device.
+4. **IPv6**: ICMPv6 Echo to `ff02::1` from each local address, followed by reading the NDP table (same sysctl) and
+   matching entries by MAC address.
+5. Finish: phase `done`; `stop` aborts the task — `JoinSet`s cleanly tear down all subtasks and sockets.
 
-## Port-Scan eines Geräts (`services/lan/portscan.rs`)
+## Per-Device Port Scan (`services/lan/portscan.rs`)
 
-TCP-Connect auf jeden Port der Liste, 128 gleichzeitig (eine Worker-Gruppe über einen gemeinsamen Index), 700 ms
-je Port, ohne Root. „Die N häufigsten Ports“ nimmt die ersten N der Rangliste `nmap_ports.rs` (aus Nmaps
-`nmap-services`, alle TCP-Einträge mit Häufigkeit > 0, nach Häufigkeit; Lizenz siehe NOTICE.md). Alle 65535 Ports
-dauern bei einem Gerät etwa 3,5 Minuten. Ein neuer Port-Scan beendet den laufenden; am Ende kommen die gefundenen
-Ports zu `openPorts` des Geräts.
+TCP connect to each port in the list with 128 concurrent workers (a worker pool sharing an atomic index), 700 ms per
+port, without root. “The N most common ports” takes the top N entries from `nmap_ports.rs` (derived from Nmap's
+`nmap-services`, all TCP entries with frequency > 0 ordered by frequency; license see [NOTICE.md](../NOTICE.md)).
+Scanning all 65,535 ports on a single device takes about 3.5 minutes. Starting a new port scan cancels any running
+one; on completion, discovered ports are merged into the device's `openPorts`.
 
-ICMP läuft über Datagram-Sockets (`socket2`, als tokio-`UdpSocket`): unter macOS ohne Root. macOS liefert IPv4-Antworten
-mit IP-Kopf, Linux ohne; `icmp::parse_echo_reply` liest beides und erkennt eigene Antworten an der Nutzlast.
+ICMP uses datagram sockets (`socket2`, wrapped as a Tokio `UdpSocket`), which require no root privileges on macOS.
+macOS returns IPv4 replies with the IP header attached whereas Linux omits it; `icmp::parse_echo_reply` handles both
+and identifies its own replies via the payload.
 
-## Sicherheit
+## Security
 
-- Kein Shell-Aufruf: `exec::run` startet nur absolute Pfade mit Argumentliste, `LC_ALL=C`, `kill_on_drop`, Zeitlimit,
-  höchstens 4 MiB Ausgabe. Gestartet werden nur `route`, `ifconfig`, `networksetup` des Systems.
-- Fremddaten (Namen aus dem Netz) werden nur als Text gezeigt (`textContent`, Angular-Interpolation), DNS- und
-  NetBIOS-Parser sind gegen abgeschnittene Pakete und Zeiger-Schleifen getestet.
-- CSV-Export entschärft Formeln (`'` vor `= + - @`).
-- CSP ohne `unsafe-eval`; das Fenster darf nur Events hören (`capabilities/default.json`).
-- Keine Abfrage ins Internet.
+- No shell invocation: `exec::run` launches only absolute paths with an explicit argument list, `LC_ALL=C`,
+  `kill_on_drop`, a timeout, and a 4 MiB output cap. Only the system binaries `route`, `ifconfig`, and `networksetup`
+  are executed.
+- Untrusted network data (hostnames, NetBIOS names) is rendered strictly as text (`textContent`, Angular
+  interpolation); the DNS and NetBIOS parsers are tested against truncated packets and pointer compression loops.
+- CSV export neutralizes spreadsheet formulas (prefixes `'` before `= + - @`).
+- Strict CSP without `unsafe-eval`; the window capability only permits listening for events (`capabilities/default.json`).
+- Zero outbound internet requests.
 
 ## Frontend
 
-- `features/lan/lan-logic.ts`: Zeilen (`DeviceRow`), Schlüssel (MAC > IPv4 > IPv6), Suche, Sortierung, Texte, CSV.
-- `features/lan/device-table.ts`: GuiExpert Table; das Modell entsteht einmal je Spaltensatz. Sind es dieselben
-  Geräte, schreibt `TableApi.updateCells` nur die geänderten Zellen (Klasse `cell-updated`, blitzt einmal) und die
-  Zeitstempel-Zelle „Geändert“; kommen oder gehen Geräte, `setRows` + `reSort` + Auswahl und Fokus nach Schlüssel,
-  bei anderer Zeilenzahl `repaintHard`.
-- `core/i18n`: `I18n.t()` hält alle Texte (`messages.de.ts`, `messages.en.ts`), die Sprache kommt aus der
-  Einstellung oder vom System; `<html lang>` und das Backend (`set_language`) folgen ihr.
-- `features/lan/lan.store.ts`: Zustand, Schnittstellen, Optionen aus den Einstellungen, Start/Stopp/Leeren,
-  Live-Schleife (nächste Runde 5 s nach dem Ende der letzten), Fehlertexte.
-- `features/lan/port-scan-dialog.ts` + `port-scan-logic.ts`: die N häufigsten Ports, alle Ports oder eine Liste
-  (gleiche Regeln wie Rust); das Menü „Port-Scan ▾“ mit Fortschritt und Ergebnis sitzt in `device-detail.ts`.
-- `features/lan/scan-setup-dialog.ts` + `scan-setup-logic.ts`: Schnittstelle mit Name, MAC, IP/Maske, Gateway;
-  Teilbereich Von/Bis mit denselben Regeln wie Rust, gespeicherte Bereiche (Speichern, Löschen, Zurücksetzen).
-- Einstellungen (`core/settings`): Schema, Details (offen, Breite), Autostart, Schnittstelle, Teilbereich,
-  gespeicherte Bereiche, Ports prüfen, Scan-Art (einmalig/live), Port-Scan (Art, Anzahl, Liste), gelernte Ports,
-  Sprache, ausgeblendete und leere Spalten, eigene Namen/Kommentare. `mergeSettings` repariert alles Unbekannte.
+- `features/lan/lan-logic.ts`: rows (`DeviceRow`), stable key (MAC > IPv4 > IPv6), search, sorting, formatting, CSV.
+- `features/lan/device-table.ts`: GuiExpert Table; the model is built once per column set. When the set of devices is
+  unchanged, `TableApi.updateCells` updates only modified cells (CSS class `cell-updated`, briefly flashing) and the
+  “Changed” timestamp cell; when devices arrive or leave, it runs `setRows` + `reSort` + restores selection and focus
+  by key, calling `repaintHard` when the row count changes.
+- `core/i18n`: `I18n.t()` holds all UI strings in six languages (`messages.de.ts`, `messages.en.ts`, `messages.fr.ts`,
+  `messages.es.ts`, `messages.pl.ts`, `messages.ru.ts`); the active language comes from Settings (`de`, `en`, `fr`,
+  `es`, `pl`, `ru`) or automatic system locale detection (`system`), keeping `<html lang>` and the backend
+  (`set_language`) in sync.
+- `features/lan/lan.store.ts`: reactive state, interfaces, options derived from Settings, start/stop/clear, live loop
+  (next round starts 5 s after the previous one finishes), error messages.
+- `features/lan/port-scan-dialog.ts` + `port-scan-logic.ts`: N most common ports, all ports, or a custom list
+  (matching Rust's validation rules); the “Port Scan ▾” menu with progress and results lives in `device-detail.ts`.
+- `features/lan/scan-setup-dialog.ts` + `scan-setup-logic.ts`: interface with name, MAC, IP/mask, gateway; From/To
+  subrange with the same validation rules as Rust; saved ranges (save, delete, reset).
+- Settings (`core/settings`): colour scheme, details pane (open, width), scan on start, interface, subrange, saved
+  ranges, check ports, scan mode (one-time/live), port scan (mode, count, list), learned ports, language, hidden and
+  empty columns, custom names/comments. `mergeSettings` sanitizes any unknown or malformed values.

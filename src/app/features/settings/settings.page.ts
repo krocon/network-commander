@@ -13,7 +13,7 @@ import { ArrowLeft, Columns3, Info, Keyboard, Palette, Radar, Search, X } from '
 import { ACTION_IDS } from '../../core/actions/action-catalog';
 import { ActionService } from '../../core/actions/action.service';
 import { I18n } from '../../core/i18n/i18n.service';
-import { LANGUAGE_NAMES, LanguageSetting } from '../../core/i18n/i18n-logic';
+import { LANGUAGES, LANGUAGE_NAMES, LanguageSetting, isLanguage } from '../../core/i18n/i18n-logic';
 import { SettingsService } from '../../core/settings/settings.service';
 import { SystemStore } from '../../core/state/system.store';
 import { ThemeService } from '../../core/theme/theme.service';
@@ -209,7 +209,11 @@ const SECTION_ICONS = {
                 <label for="language">{{ t().settings.language }}</label>
                 <select id="language" (change)="setLanguage($any($event.target).value)">
                   @for (option of languages(); track option.value) {
-                    <option [value]="option.value" [selected]="option.value === language()">
+                    <option
+                      [value]="option.value"
+                      [attr.lang]="option.lang"
+                      [selected]="option.value === language()"
+                    >
                       {{ option.label }}
                     </option>
                   }
@@ -459,14 +463,18 @@ export class SettingsPage {
 
   protected readonly language = computed(() => this.settings.settings().language);
   protected readonly learned = computed(() => this.settings.settings().learnedPorts);
-  /** „Wie das System (English)“, Deutsch, English. */
+  /** „Wie das System (English)“, Deutsch, English, Français, Español, Polski, Русский. */
   protected readonly languages = computed(() => [
     {
       value: 'system' as LanguageSetting,
       label: this.t().settings.languageSystem(LANGUAGE_NAMES[this.i18n.systemLanguage()]),
+      lang: null as string | null,
     },
-    { value: 'de' as LanguageSetting, label: LANGUAGE_NAMES.de },
-    { value: 'en' as LanguageSetting, label: LANGUAGE_NAMES.en },
+    ...LANGUAGES.map((code) => ({
+      value: code as LanguageSetting,
+      label: LANGUAGE_NAMES[code],
+      lang: code as string | null,
+    })),
   ]);
 
   protected readonly selected = lastSection;
@@ -556,7 +564,7 @@ export class SettingsPage {
   }
 
   protected setLanguage(value: string): void {
-    const language: LanguageSetting = value === 'de' || value === 'en' ? value : 'system';
+    const language: LanguageSetting = isLanguage(value) ? value : 'system';
     this.settings.update({ language });
   }
 

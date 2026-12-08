@@ -34,14 +34,22 @@ pub fn parse_list(text: &str) -> AppResult<Vec<u16>> {
         .collect();
     if entries.is_empty() {
         return Err(AppError::invalid(crate::tr!(
-            "keine Ports angegeben",
-            "no ports given"
+            de: "keine Ports angegeben",
+            en: "no ports given",
+            fr: "aucun port indiqué",
+            es: "no se indicaron puertos",
+            pl: "nie podano portów",
+            ru: "порты не указаны",
         )));
     }
     if entries.len() > MAX_LIST_ENTRIES {
         return Err(AppError::invalid(crate::tr!(
-            "höchstens {MAX_LIST_ENTRIES} Einträge",
-            "at most {MAX_LIST_ENTRIES} entries"
+            de: "höchstens {MAX_LIST_ENTRIES} Einträge",
+            en: "at most {MAX_LIST_ENTRIES} entries",
+            fr: "au maximum {MAX_LIST_ENTRIES} entrées",
+            es: "como máximo {MAX_LIST_ENTRIES} entradas",
+            pl: "maksymalnie {MAX_LIST_ENTRIES} wpisów",
+            ru: "не более {MAX_LIST_ENTRIES} записей",
         )));
     }
     let port = |v: &str| -> AppResult<u16> {
@@ -51,8 +59,12 @@ pub fn parse_list(text: &str) -> AppResult<Vec<u16>> {
             .filter(|p| *p > 0)
             .ok_or_else(|| {
                 AppError::invalid(crate::tr!(
-                    "„{v}“ ist kein Port (1–65535)",
-                    "“{v}” is no port (1–65535)"
+                    de: "„{v}“ ist kein Port (1–65535)",
+                    en: "“{v}” is no port (1–65535)",
+                    fr: "« {v} » n’est pas un port valide (1–65535)",
+                    es: "«{v}» no es un puerto válido (1–65535)",
+                    pl: "„{v}” nie jest prawidłowym portem (1–65535)",
+                    ru: "«{v}» не является портом (1–65535)",
                 ))
             })
     };
@@ -63,8 +75,12 @@ pub fn parse_list(text: &str) -> AppResult<Vec<u16>> {
                 let (a, b) = (port(a)?, port(b)?);
                 if a > b {
                     return Err(AppError::invalid(crate::tr!(
-                        "„{entry}“: Anfang nach Ende",
-                        "“{entry}”: start after end"
+                        de: "„{entry}“: Anfang nach Ende",
+                        en: "“{entry}”: start after end",
+                        fr: "« {entry} » : début supérieur à la fin",
+                        es: "«{entry}»: inicio mayor que el final",
+                        pl: "„{entry}”: początek większy niż koniec",
+                        ru: "«{entry}»: начало больше конца",
                     )));
                 }
                 out.extend(a..=b);
@@ -94,23 +110,104 @@ pub fn ports_of(spec: &PortScanSpec) -> AppResult<(Vec<u16>, String)> {
             ports.sort_unstable();
             ports.dedup();
             let learned = ports.len() - before;
-            let mut label = if top == 1 {
-                crate::tr!("der häufigste Port", "the most common port")
-            } else {
-                crate::tr!("die {top} häufigsten Ports", "the {top} most common ports")
-            };
+            let mut label = common_ports_label(top);
             if learned > 0 {
-                label += &crate::tr!(" und {learned} gelernte", " and {learned} learned");
+                label += &learned_ports_suffix(learned);
             }
             Ok((ports, label))
         }
         PortScanSpec::All => Ok((
             (1..=u16::MAX).collect(),
-            crate::tr!("alle Ports", "all ports"),
+            crate::tr!(
+                de: "alle Ports",
+                en: "all ports",
+                fr: "tous les ports",
+                es: "todos los puertos",
+                pl: "wszystkie porty",
+                ru: "все порты",
+            ),
         )),
         PortScanSpec::List { list } => {
             let ports = parse_list(list)?;
             Ok((ports, list.trim().to_owned()))
+        }
+    }
+}
+
+fn slavic_few(n: usize) -> bool {
+    let m10 = n % 10;
+    let m100 = n % 100;
+    (2..=4).contains(&m10) && !(12..=14).contains(&m100)
+}
+
+fn common_ports_label(top: usize) -> String {
+    if top == 1 {
+        return crate::tr!(
+            de: "der häufigste Port",
+            en: "the most common port",
+            fr: "le port le plus courant",
+            es: "el puerto más común",
+            pl: "najczęstszy port",
+            ru: "самый частый порт",
+        );
+    }
+    match crate::i18n::current() {
+        crate::i18n::Locale::De => format!("die {top} häufigsten Ports"),
+        crate::i18n::Locale::En => format!("the {top} most common ports"),
+        crate::i18n::Locale::Fr => format!("les {top} ports les plus courants"),
+        crate::i18n::Locale::Es => format!("los {top} puertos más comunes"),
+        crate::i18n::Locale::Pl => {
+            if slavic_few(top) {
+                format!("{top} najczęstsze porty")
+            } else {
+                format!("{top} najczęstszych portów")
+            }
+        }
+        crate::i18n::Locale::Ru => {
+            if top % 10 == 1 && top % 100 != 11 {
+                format!("{top} самый частый порт")
+            } else if slavic_few(top) {
+                format!("{top} самых частых порта")
+            } else {
+                format!("{top} самых частых портов")
+            }
+        }
+    }
+}
+
+fn learned_ports_suffix(learned: usize) -> String {
+    match crate::i18n::current() {
+        crate::i18n::Locale::De => {
+            if learned == 1 {
+                " und 1 gelernter".to_owned()
+            } else {
+                format!(" und {learned} gelernte")
+            }
+        }
+        crate::i18n::Locale::En => format!(" and {learned} learned"),
+        crate::i18n::Locale::Fr => format!(" et {learned} appris"),
+        crate::i18n::Locale::Es => {
+            if learned == 1 {
+                " y 1 aprendido".to_owned()
+            } else {
+                format!(" y {learned} aprendidos")
+            }
+        }
+        crate::i18n::Locale::Pl => {
+            if learned == 1 {
+                " i 1 zapamiętany".to_owned()
+            } else if slavic_few(learned) {
+                format!(" i {learned} zapamiętane")
+            } else {
+                format!(" i {learned} zapamiętanych")
+            }
+        }
+        crate::i18n::Locale::Ru => {
+            if learned % 10 == 1 && learned % 100 != 11 {
+                format!(" и {learned} изученный")
+            } else {
+                format!(" и {learned} изученных")
+            }
         }
     }
 }

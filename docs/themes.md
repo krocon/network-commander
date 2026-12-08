@@ -1,45 +1,48 @@
-# Farbschemata
+> **[English](themes.md)** · [Deutsch](de/themes.md) · [Français](fr/themes.md) · [Español](es/themes.md) · [Polski](pl/themes.md) · [Русский](ru/themes.md)
 
-Übernommen aus log-commander (dort Prompt 020), mit dem Token-Satz dieser App.
+# Colour Schemes
 
-## Aufbau
+Adopted from log-commander (Prompt 020 there), tailored to this app's token set.
 
-- `src/styles.scss` ist die einzige Stelle für Farben. Die Blöcke `/* @theme dark */ … /* @end */` und
-  `/* @theme light */ … /* @end */` definieren jedes Token als `#rrggbb`.
-- `src/app/core/theme/tokens.ts` ist der Katalog: nur diese Tokens darf ein Schema setzen.
-- `src/app/core/theme/themes/*.json` sind die Schemata. `dark.json` und `light.json` sind die Blöcke aus `styles.scss`
-  (erzeugt mit `pnpm contrast -- --write-base`), alle anderen enthalten nur die Abweichungen von der Basis ihrer
-  Helligkeit.
-- `ThemeService` setzt die Abweichungen inline auf `<html>`, dazu `data-theme`, `color-scheme` und den Fensterrahmen.
-  Die Schemata sind ein Lazy-Chunk; dark und light brauchen nichts nachzuladen.
+## Structure
+
+- `src/styles.scss` is the single source of truth for colours. The `/* @theme dark */ … /* @end */` and
+  `/* @theme light */ … /* @end */` blocks define every token as `#rrggbb`.
+- `src/app/core/theme/tokens.ts` is the token catalogue: a scheme may only set tokens listed there.
+- `src/app/core/theme/themes/*.json` contains the schemes. `dark.json` and `light.json` mirror the blocks from
+  `styles.scss` (generated with `pnpm contrast -- --write-base`); all other schemes contain only the overrides relative
+  to their light or dark base.
+- `ThemeService` applies those overrides inline on `<html>`, along with `data-theme`, `color-scheme`, and the window
+  chrome. Schemes live in a lazy chunk; `dark` and `light` require no extra load.
 
 ## Tokens
 
-| Gruppe | Tokens |
+| Group | Tokens |
 |---|---|
-| Flächen | `--bg-app`, `--bg-panel`, `--bg-raised`, `--bg-hover`, `--border` |
+| Surfaces | `--bg-app`, `--bg-panel`, `--bg-raised`, `--bg-hover`, `--border` |
 | Text | `--text`, `--text-dim` |
-| Akzent und Status | `--accent`, `--accent-text`, `--danger`, `--ok`, `--warn`, `--info` |
-| Auswahl | `--row-selected` |
+| Accent & Status | `--accent`, `--accent-text`, `--danger`, `--ok`, `--warn`, `--info` |
+| Selection | `--row-selected` |
 | Splitter | `--splitter-bg`, `--splitter-grip`, `--splitter-hover-bg` |
-| Schrift | `--font-ui`, `--font-mono` |
+| Typography | `--font-ui`, `--font-mono` |
 
-Zustände von Geräten und Werkzeugen nutzen Aliase außerhalb der Blöcke: `--status-online` (`--ok`),
-`--status-offline` (`--danger`), `--status-warning` (`--warn`), `--status-unknown` (`--text-dim`). Zustand wird nie
-nur über Farbe gezeigt, immer auch als Text.
+Device and tool states use aliases defined outside the theme blocks: `--status-online` (`--ok`), `--status-offline`
+(`--danger`), `--status-warning` (`--warn`), `--status-unknown` (`--text-dim`). State is never communicated through
+colour alone, always accompanied by text.
 
-Der Ping-Punkt der Geräteliste nutzt `--ok` und `--danger`; beide sind gegen `--bg-app` als Grafik (3:1) geprüft,
-`--warn` zusätzlich als Text (4,5:1), weil Hinweise in Warnfarbe geschrieben werden.
+The ping indicator dot in the device list uses `--ok` and `--danger`; both are checked against `--bg-app` as graphical
+objects (3:1), and `--warn` is additionally checked as text (4.5:1) because warning notices are rendered in that colour.
 
-## Neues Token
+## Adding a New Token
 
-1. In beiden `@theme`-Blöcken von `styles.scss` als `#rrggbb` eintragen.
-2. In `tokens.ts` in den Katalog aufnehmen.
-3. Wo es Text oder ein Bedienelement trägt: Paar in `contrast-pairs.json` (Text 4.5, Grafik 3).
-4. `pnpm contrast -- --write-base`, dann `pnpm contrast`.
+1. Add it as `#rrggbb` to both `@theme` blocks in `styles.scss`.
+2. Register it in the catalogue in `tokens.ts`.
+3. Wherever it carries text or a UI control, add the foreground/background pair to `contrast-pairs.json` (4.5 for text,
+   3 for graphics).
+4. Run `pnpm contrast -- --write-base`, then `pnpm contrast`.
 
-## Herkunft der Schemata
+## Origin of the Schemes
 
-Die 15 Schemata neben Dunkel und Hell stammen aus log-commander (dort aus files-and-folders und editlicious
-abgeleitet, MIT) und wurden auf den Token-Satz oben reduziert; `--warn` und `--info` kommen aus deren
-`--lv-warn-fg` und `--lv-debug-fg`.
+The 15 schemes alongside Dark and Light originate from log-commander (derived there from files-and-folders and
+editlicious, MIT) and were trimmed down to the token set above; `--warn` and `--info` come from their `--lv-warn-fg`
+and `--lv-debug-fg` tokens.

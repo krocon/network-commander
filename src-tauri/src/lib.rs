@@ -35,8 +35,22 @@ const MENU_ACTIONS: &[(&str, Option<&str>)] =
 /// The text of a menu entry in the language set (`set_language`).
 fn menu_label(id: &str) -> String {
     match id {
-        "COPY_ROWS" => tr!("Ausgewählte Zeilen kopieren", "Copy Selected Rows"),
-        "COPY_IPS" => tr!("IP-Adressen kopieren", "Copy IP Addresses"),
+        "COPY_ROWS" => tr!(
+            de: "Ausgewählte Zeilen kopieren",
+            en: "Copy Selected Rows",
+            fr: "Copier les lignes sélectionnées",
+            es: "Copiar filas seleccionadas",
+            pl: "Kopiuj zaznaczone wiersze",
+            ru: "Копировать выбранные строки",
+        ),
+        "COPY_IPS" => tr!(
+            de: "IP-Adressen kopieren",
+            en: "Copy IP Addresses",
+            fr: "Copier les adresses IP",
+            es: "Copiar direcciones IP",
+            pl: "Kopiuj adresy IP",
+            ru: "Копировать IP-адреса",
+        ),
         _ => id.to_owned(),
     }
 }
@@ -161,6 +175,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 pub fn run() {
+    i18n::set_language("system");
     let app = tauri::Builder::default()
         .plugin(log_plugin())
         .plugin(

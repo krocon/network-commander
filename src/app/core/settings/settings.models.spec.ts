@@ -98,9 +98,10 @@ describe('mergeSettings', () => {
 
   it('keeps the language choice', () => {
     expect(mergeSettings({}).language).toBe('system');
-    expect(mergeSettings({ language: 'en' }).language).toBe('en');
-    expect(mergeSettings({ language: 'de' }).language).toBe('de');
-    expect(mergeSettings({ language: 'fr' }).language).toBe('system');
+    for (const lang of ['de', 'en', 'fr', 'es', 'pl', 'ru'] as const) {
+      expect(mergeSettings({ language: lang }).language).toBe(lang);
+    }
+    expect(mergeSettings({ language: 'ja' }).language).toBe('system');
   });
 
   it('keeps learned ports clean and learns only new ones', () => {

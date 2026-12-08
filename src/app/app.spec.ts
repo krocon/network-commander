@@ -466,7 +466,7 @@ describe('App', () => {
     expect(el.querySelectorAll('.content section')).toHaveLength(1);
     const select = await vi.waitFor(() => {
       const s = el.querySelector<HTMLSelectElement>('#language');
-      if (!s || s.options.length < 3) throw new Error('no select');
+      if (!s || s.options.length < 7) throw new Error('no select');
       return s;
     });
     expect(select.options[0].textContent?.trim()).toBe('As the system (English)');
@@ -476,6 +476,34 @@ describe('App', () => {
     expect(api.saved.at(-1)).toMatchObject({ language: 'de' });
     await vi.waitFor(() => expect(api.languages).toEqual(['en', 'de']));
     expect(document.documentElement.lang).toBe('de');
+
+    // Clear the English search term and open the Appearance section so #language stays mounted
+    search.value = '';
+    search.dispatchEvent(new Event('input'));
+    const appearanceBtn = await vi.waitFor(() => {
+      const btn = el.querySelector<HTMLButtonElement>('nav button[data-section="appearance"]');
+      if (!btn || btn.disabled) throw new Error('appearance button disabled');
+      return btn;
+    });
+    appearanceBtn.click();
+    const liveSelect = await vi.waitFor(() => {
+      const s = el.querySelector<HTMLSelectElement>('#language');
+      if (!s) throw new Error('no select');
+      return s;
+    });
+    liveSelect.value = 'fr';
+    liveSelect.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(el.querySelector('h1')?.textContent).toBe('Paramètres'));
+    expect(api.saved.at(-1)).toMatchObject({ language: 'fr' });
+    await vi.waitFor(() => expect(api.languages).toEqual(['en', 'de', 'fr']));
+    expect(document.documentElement.lang).toBe('fr');
+
+    liveSelect.value = 'ru';
+    liveSelect.dispatchEvent(new Event('change'));
+    await vi.waitFor(() => expect(el.querySelector('h1')?.textContent).toBe('Настройки'));
+    expect(api.saved.at(-1)).toMatchObject({ language: 'ru' });
+    await vi.waitFor(() => expect(api.languages).toEqual(['en', 'de', 'fr', 'ru']));
+    expect(document.documentElement.lang).toBe('ru');
   });
 
   it('leaves out columns that are empty for every device, unless the settings say otherwise', async () => {
