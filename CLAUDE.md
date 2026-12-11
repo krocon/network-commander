@@ -136,3 +136,12 @@ docs/                          architecture.md, roadmap.md, themes.md, best-prac
 - Nur von Hand prüfbar: echter Scan in der App (Freigabe „Lokales Netzwerk“), nativer Speichern-Dialog,
   Fensterrahmen-Farbe.
 - Fehlertexte: jeder `ErrorCode` braucht Text (und wo sinnvoll nächsten Schritt) in `messages.*.ts` (`errors`).
+
+## Promo-Webseite synchronisieren
+
+- Die Promo-Webseite für Network Commander wird auf `krocon.de` über das lokale Astro-CV-Projekt unter
+  `/Users/marckronberg/dev.nosync/astro-krocon-de/public/products/network-commander/` ausgeliefert.
+- **Pflicht bei jeder Änderung an einer Promo-Webseite im Repo (z. B. unter `site/`):** Den aktualisierten Inhalt als
+  Kopie nach `/Users/marckronberg/dev.nosync/astro-krocon-de/public/products/network-commander/` synchronisieren (sofern
+  der Zielpfad lokal vorhanden ist), z. B. mit
+  `rsync -a --delete --exclude 'build.mjs' --exclude 'README.md' site/ /Users/marckronberg/dev.nosync/astro-krocon-de/public/products/network-commander/`.
