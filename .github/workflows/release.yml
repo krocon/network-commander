@@ -1,0 +1,244 @@
+# Release pipeline for Network Commander (macOS universal: .dmg and .app.zip).
+# Modes:
+#   - workflow_dispatch with mode "dry-run" (default): build, verify, compute SHA256SUMS.txt,
+#     upload the packages as workflow artifacts only.
+#   - workflow_dispatch with mode "draft" or pushing a tag `v*`: also creates a DRAFT GitHub
+#     release and attaches the packages and SHA256SUMS.txt. Nothing is published automatically.
+#
+# Signing is optional. With the secrets below the app is signed with the Developer ID
+# certificate and notarised by Apple; without them it keeps the ad-hoc signature from
+# tauri.conf.json (`signingIdentity: "-"`).
+#   APPLE_CERTIFICATE            base64 of the .p12 "Developer ID Application" certificate
+#   APPLE_CERTIFICATE_PASSWORD   its password
+#   APPLE_SIGNING_IDENTITY       e.g. "Developer ID Application: Marc Kronberg (TEAMID)"
+#   APPLE_API_ISSUER             App Store Connect issuer id
+#   APPLE_API_KEY                key id of the App Store Connect API key
+#   APPLE_API_PRIVATE_KEY        content of its AuthKey_<key id>.p8
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'dry-run = build and verify only; draft = also attach packages to a draft release'
+        type: choice
+        options: [dry-run, draft]
+        default: dry-run
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_INCREMENTAL: 0
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    name: Pre-flight (versions, release notes)
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      publish: ${{ steps.v.outputs.publish }}
+    env:
+      HAS_APPLE_CERT: ${{ secrets.APPLE_CERTIFICATE != '' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify versions and release mode
+        id: v
+        run: |
+          v=$(node -p "require('./package.json').version")
+          cargo_v=$(sed -n 's/^version = "\(.*\)"/\1/p' src-tauri/Cargo.toml | head -n 1)
+          if [[ "$v" != "$cargo_v" ]]; then
+            echo "::error::package.json ($v) and src-tauri/Cargo.toml ($cargo_v) differ"; exit 1
+          fi
+          if [[ "$GITHUB_REF_TYPE" == "tag" && "$GITHUB_REF_NAME" != "v$v" ]]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match the package version v$v"; exit 1
+          fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF_TYPE" == "tag" || "${{ inputs.mode }}" == "draft" ]]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Generate release notes
+        run: |
+          v="${{ steps.v.outputs.version }}"
+          prev=$(git tag --list 'v*' --sort=-v:refname | grep -vx "v$v" | head -1 || true)
+          {
+            echo "## Network Commander $v"
+            echo
+            if [ -n "$prev" ]; then
+              echo "### Changes since $prev"
+              git log --pretty=format:'- %s (%h)' "$prev..HEAD"
+            else
+              echo "First public release of Network Commander."
+            fi
+            echo
+            echo
+            echo "### Installation"
+            echo
+            echo "macOS (Apple Silicon & Intel): open \`Network-Commander_${v}_universal.dmg\` and drag the app to Applications, or unpack \`Network-Commander_${v}_universal.app.zip\`."
+            echo
+            if [ "$HAS_APPLE_CERT" = "true" ]; then
+              echo "The app is signed with an Apple Developer ID and notarised by Apple."
+            else
+              echo "The app is signed ad hoc, not notarised: right-click the app → Open on first launch, or run \`xattr -dr com.apple.quarantine \"/Applications/Network Commander.app\"\`."
+            fi
+            echo
+            echo "On the first scan macOS asks for \"Local Network\" access; allow it, otherwise MAC addresses and vendors are missing."
+            echo
+            echo "Checksums: \`SHA256SUMS.txt\` (\`shasum -a 256 -c SHA256SUMS.txt\`)."
+          } > release-body.md
+          cat release-body.md >> "$GITHUB_STEP_SUMMARY"
+      - name: Create or reuse draft release
+        if: steps.v.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="v${{ steps.v.outputs.version }}"
+          found=$(gh api "repos/$GH_REPO/releases?per_page=100" \
+            --jq "[.[] | select(.tag_name == \"$tag\") | {id, draft}]")
+          if [ "$(jq '[.[] | select(.draft | not)] | length' <<< "$found")" != "0" ]; then
+            echo "::error::$tag is already published"; exit 1
+          fi
+          case "$(jq length <<< "$found")" in
+            0)
+              gh api --method POST "repos/$GH_REPO/releases" \
+                -f tag_name="$tag" -f target_commitish="$GITHUB_SHA" -f name="Network Commander ${{ steps.v.outputs.version }}" \
+                -F body=@release-body.md -F draft=true \
+                -F prerelease=${{ startsWith(steps.v.outputs.version, '0.') }} --jq .id
+              ;;
+            1)
+              echo "Reusing the existing draft for $tag"
+              ;;
+            *)
+              echo "::error::Multiple drafts exist for $tag"; exit 1
+              ;;
+          esac
+
+  build:
+    name: Build (macOS universal)
+    needs: check
+    runs-on: macos-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      # pnpm version from "packageManager" in package.json (a second one here makes the action fail)
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: pnpm install --frozen-lockfile
+
+      # --- macOS signing + notarisation (optional) ------------------------------------
+      # Only non-empty secrets are exported: an empty APPLE_CERTIFICATE would make the
+      # bundler try (and fail) to import a certificate. No secrets → ad-hoc signature
+      # from tauri.conf.json (`signingIdentity: "-"`), no notarisation.
+      - name: macOS signing secrets
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          # Notarisation via App Store Connect API key:
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+          APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+        run: |
+          for name in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_API_ISSUER APPLE_API_KEY; do
+            if [ -n "${!name}" ]; then echo "$name=${!name}" >> "$GITHUB_ENV"; fi
+          done
+          # The bundler wants a file path for the .p8 key; write it to the runner's temp dir.
+          if [ -n "$APPLE_API_PRIVATE_KEY" ]; then
+            key="$RUNNER_TEMP/AuthKey_${APPLE_API_KEY}.p8"
+            printf '%s\n' "$APPLE_API_PRIVATE_KEY" > "$key"
+            chmod 600 "$key"
+            echo "APPLE_API_KEY_PATH=$key" >> "$GITHUB_ENV"
+          fi
+
+      # With the signing variables set, the bundler signs the app and the .dmg, notarises
+      # the app and staples the ticket to it.
+      - name: Build Tauri bundles
+        run: pnpm tauri:build:mac
+
+      - name: Locate bundles
+        id: bundle
+        run: |
+          root="src-tauri/target/universal-apple-darwin/release/bundle"
+          app=$(find "$root/macos" -maxdepth 1 -name '*.app' | head -1)
+          dmg=$(find "$root/dmg" -maxdepth 1 -name '*.dmg' | head -1)
+          if [ -z "$app" ] || [ -z "$dmg" ]; then
+            echo "::error::No .app or .dmg below $root"; exit 1
+          fi
+          echo "app=$app" >> "$GITHUB_OUTPUT"
+          echo "dmg=$dmg" >> "$GITHUB_OUTPUT"
+
+      # The bundler notarises the app only. The .dmg gets its own ticket, so that Gatekeeper
+      # accepts the downloaded image without a network lookup.
+      - name: Notarise and staple the .dmg
+        if: env.APPLE_SIGNING_IDENTITY != '' && env.APPLE_API_KEY_PATH != ''
+        run: |
+          dmg="${{ steps.bundle.outputs.dmg }}"
+          xcrun notarytool submit "$dmg" --key "$APPLE_API_KEY_PATH" --key-id "$APPLE_API_KEY" \
+            --issuer "$APPLE_API_ISSUER" --wait
+          xcrun stapler staple "$dmg"
+
+      - name: Verify signature and notarisation
+        run: |
+          app="${{ steps.bundle.outputs.app }}"
+          dmg="${{ steps.bundle.outputs.dmg }}"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dv --verbose=2 "$app" 2>&1 | grep -E '^(Identifier|TeamIdentifier|Authority|Signature)' || true
+          if [ -z "${APPLE_SIGNING_IDENTITY:-}" ]; then
+            echo "::notice::No signing secrets: the app is signed ad hoc and not notarised."
+            exit 0
+          fi
+          xcrun stapler validate "$app"
+          spctl --assess --type exec --verbose=4 "$app"
+          xcrun stapler validate "$dmg"
+          spctl --assess --type open --context context:primary-signature --verbose=4 "$dmg"
+
+      # Asset names as in the earlier releases; Tool Commander picks the .app.zip.
+      - name: Collect release packages
+        run: |
+          v="${{ needs.check.outputs.version }}"
+          mkdir -p packages
+          cp "${{ steps.bundle.outputs.dmg }}" "packages/Network-Commander_${v}_universal.dmg"
+          # ditto keeps the signature and the stapled ticket of the app intact
+          ditto -c -k --keepParent "${{ steps.bundle.outputs.app }}" "packages/Network-Commander_${v}_universal.app.zip"
+          cd packages
+          shasum -a 256 Network-Commander_* > SHA256SUMS.txt
+          shasum -a 256 -c SHA256SUMS.txt
+          { echo '### SHA256SUMS.txt'; echo; echo '```'; cat SHA256SUMS.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          ls -lh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-macos
+          path: packages
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload packages to the draft release
+        if: needs.check.outputs.publish == 'true'
+        run: gh release upload "v${{ needs.check.outputs.version }}" packages/* --clobber
